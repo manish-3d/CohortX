@@ -1,14 +1,17 @@
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { Rocket } from "lucide-react";
 import api from "../services/api";
 import ProjectCard from "../components/ProjectCard";
-import PageLoader from "../components/PageLoader";
 import StoryTray from "../components/StoryTray";
 import AppLayout from "../layout/AppLayout";
 
 export default function Explore() {
+  const navigate = useNavigate();
   const [projects, setProjects] = useState([]);
   const [filteredProjects, setFilteredProjects] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [activeTab, setActiveTab] = useState("trending");
 
   useEffect(() => {
     loadProjects();
@@ -16,42 +19,23 @@ export default function Explore() {
 
   useEffect(() => {
     function extractText(obj) {
-      if (obj === null || obj === undefined) {
-        return "";
-      }
-
-      if (typeof obj === "string") {
-        return obj;
-      }
-
-      if (typeof obj === "number") {
-        return String(obj);
-      }
-
-      if (Array.isArray(obj)) {
-        return obj.map(extractText).join(" ");
-      }
-
-      if (typeof obj === "object") {
-        return Object.values(obj).map(extractText).join(" ");
-      }
-
+      if (obj === null || obj === undefined) return "";
+      if (typeof obj === "string") return obj;
+      if (typeof obj === "number") return String(obj);
+      if (Array.isArray(obj)) return obj.map(extractText).join(" ");
+      if (typeof obj === "object") return Object.values(obj).map(extractText).join(" ");
       return "";
     }
 
     function handleSearch(event) {
       const query = (event.detail || "").toLowerCase().trim();
-
       if (!query) {
         setFilteredProjects(projects);
         return;
       }
-
-      const filtered = projects.filter((project) => {
-        const searchable = extractText(project).toLowerCase();
-        return searchable.includes(query);
-      });
-
+      const filtered = projects.filter((project) =>
+        extractText(project).toLowerCase().includes(query)
+      );
       setFilteredProjects(filtered);
     }
 
@@ -66,69 +50,100 @@ export default function Explore() {
       setFilteredProjects(res.data);
     } catch (err) {
       console.log(err);
-      alert("Explore failed");
     } finally {
       setLoading(false);
     }
   }
 
-  if (loading) {
-    return (
-      <AppLayout>
-        <PageLoader text="Loading explore..." />
-      </AppLayout>
-    );
-  }
-
   return (
     <AppLayout>
-      <div
-        style={{
-          width: "100%",
-          maxWidth: "100%",
-          margin: "0",
-          padding: "21px 14px",
-          boxSizing: "border-box",
-          display: "flex",
-          flexDirection: "column",
-          gap: "13px",
-        }}
-      >
-        <StoryTray />
+      {/* ── Peerlist Launchpad Header ── */}
+      <div className="x-main-header">
+        <div className="pl-header-top">
+          <div>
+            <h1 className="pl-header-title">
+              Peerlist{" "}
+              <span
+                className="pl-serif-italic"
+                style={{ color: "var(--pl-green-text)", fontSize: 25 }}
+              >
+                Launchpad
+              </span>
+            </h1>
+            <div className="pl-header-subtitle">
+              Discover, test, and upvote developer projects shipped this week
+            </div>
+          </div>
+          <button
+            className="x-btn-primary"
+            style={{ height: 32, padding: "0 12px", fontSize: 12.5 }}
+            onClick={() => navigate("/create")}
+          >
+            <Rocket size={13} />
+            Submit Build
+          </button>
+        </div>
 
-        {filteredProjects.length === 0 ? (
-          <div
-            style={{
-              textAlign: "center",
-              padding: "45px 0",
+        <div className="x-tabs">
+          <button
+            className={`x-tab${activeTab === "trending" ? " active" : ""}`}
+            onClick={() => setActiveTab("trending")}
+          >
+            Trending
+          </button>
+          <button
+            className={`x-tab${activeTab === "latest" ? " active" : ""}`}
+            onClick={() => setActiveTab("latest")}
+          >
+            Latest
+          </button>
+          <button
+            className={`x-tab${activeTab === "people" ? " active" : ""}`}
+            onClick={() => {
+              setActiveTab("people");
+              navigate("/search");
             }}
           >
-            <h2
-              style={{
-                fontSize: "18px",
-                fontWeight: 700,
-                marginBottom: "5px",
-                color: "var(--text)",
-              }}
-            >
-              No projects found
-            </h2>
-            <p
-              style={{
-                fontSize: "12px",
-                color: "var(--text-dim)",
-                margin: 0,
-              }}
-            >
-              Try searching another keyword
-            </p>
-          </div>
-        ) : (
-          filteredProjects.map((project) => (
-            <ProjectCard key={project.id} project={project} />
-          ))
-        )}
+            Builders
+          </button>
+        </div>
       </div>
+
+      {/* Builder Highlights */}
+      <StoryTray />
+
+      {/* Feed */}
+      {loading ? (
+        <div className="x-spinner">
+          <div className="x-spinner-circle" />
+        </div>
+      ) : filteredProjects.length === 0 ? (
+        <div style={{ textAlign: "center", padding: "64px 20px" }}>
+          <h2
+            className="pl-serif"
+            style={{
+              fontSize: 30,
+              marginBottom: 8,
+              color: "var(--pl-text)",
+            }}
+          >
+            No launches found
+          </h2>
+          <p
+            style={{
+              fontSize: 14,
+              color: "var(--pl-text-secondary)",
+              margin: 0,
+            }}
+          >
+            Try another keyword or submit the first project on Launchpad.
+          </p>
+        </div>
+      ) : (
+        filteredProjects.map((project) => (
+          <ProjectCard key={project.id} project={project} />
+        ))
+      )}
     </AppLayout>
   );
 }
