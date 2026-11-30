@@ -117,6 +117,22 @@ export default function Navbar() {
             />
           </Link>
 
+          <Link
+            to="/profile/edit"
+            className="theme-toggle-btn"
+            aria-label="Profile Settings"
+            title="Profile Settings"
+            style={{
+              textDecoration: "none",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              fontSize: 14,
+            }}
+          >
+            ⚙️
+          </Link>
+
           <button onClick={toggleTheme} className="theme-toggle-btn" aria-label="Toggle Theme">
             {theme === "dark" ? "☀️" : "🌙"}
           </button>
