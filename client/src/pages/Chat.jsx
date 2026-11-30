@@ -1,29 +1,48 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useNavigate } from "react-router-dom";
 import { io } from "socket.io-client";
+import {
+  Search,
+  Settings,
+  MailPlus,
+  Send,
+  Video,
+  Image,
+  Heart,
+  ArrowLeft,
+  Info,
+  X,
+  ExternalLink,
+  Check,
+  Users,
+} from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import api from "../services/api";
 import AppLayout from "../layout/AppLayout";
-
 import "./Chat.css";
 
 const socketUrl = import.meta.env.VITE_API_URL || "http://localhost:5000";
 
 function avatarFor(user) {
-  return (
-    user?.avatar ||
-    `https://placehold.co/80x80?text=${encodeURIComponent(
-      user?.username?.[0]?.toUpperCase() || "U"
-    )}`
-  );
+  return user?.avatar || "/default-avatar.svg";
 }
 
-function messageTime(date) {
+function formatMessageTime(date) {
   if (!date) return "";
+  const d = new Date(date);
+  const now = new Date();
+  const diffHours = (now - d) / (1000 * 60 * 60);
+
+  if (diffHours < 24 && d.getDate() === now.getDate()) {
+    return new Intl.DateTimeFormat(undefined, {
+      hour: "numeric",
+      minute: "2-digit",
+    }).format(d);
+  }
   return new Intl.DateTimeFormat(undefined, {
-    hour: "numeric",
-    minute: "2-digit",
-  }).format(new Date(date));
+    month: "short",
+    day: "numeric",
+  }).format(d);
 }
 
 function sortConversations(items) {
@@ -53,6 +72,7 @@ function uniqueConversations(items, currentUserId) {
 export default function Chat() {
   const { userId } = useParams();
   const { user } = useAuth();
+  const navigate = useNavigate();
 
   const [conversations, setConversations] = useState([]);
   const [activeConversation, setActiveConversation] = useState(null);
@@ -60,6 +80,7 @@ export default function Chat() {
   const [text, setText] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
   const [searchResults, setSearchResults] = useState([]);
+  const [suggestedUsers, setSuggestedUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [messagesLoading, setMessagesLoading] = useState(false);
   const [searching, setSearching] = useState(false);
@@ -67,6 +88,9 @@ export default function Chat() {
   const [error, setError] = useState("");
   const [showDetails, setShowDetails] = useState(false);
   const [searchFocused, setSearchFocused] = useState(false);
+  const [showNewMessageModal, setShowNewMessageModal] = useState(false);
+  const [modalSearch, setModalSearch] = useState("");
+  const [modalResults, setModalResults] = useState([]);
 
   const socketRef = useRef(null);
   const activeConversationRef = useRef(null);
@@ -84,6 +108,18 @@ export default function Chat() {
   useEffect(() => {
     conversationsRef.current = conversations;
   }, [conversations]);
+
+  // Load suggested users on mount
+  useEffect(() => {
+    async function loadSuggested() {
+      try {
+        const res = await api.get("/users/search?q=");
+        const filtered = (res.data || []).filter((u) => u.id !== user?.id);
+        setSuggestedUsers(filtered);
+      } catch {}
+    }
+    loadSuggested();
+  }, [user?.id]);
 
   const activeUser = useMemo(
     () =>
@@ -122,6 +158,7 @@ export default function Chat() {
         setActiveConversation(conversation);
         setSearchTerm("");
         setSearchResults([]);
+        setShowNewMessageModal(false);
         return conversation;
       } catch (err) {
         setError("Failed to create conversation");
@@ -175,8 +212,8 @@ export default function Chat() {
           await startConversation(userId, inbox);
           return;
         }
-        if (window.innerWidth > 860) {
-          setActiveConversation(inbox[0] || null);
+        if (window.innerWidth > 768 && inbox.length > 0) {
+          setActiveConversation(inbox[0]);
         }
       } catch (err) {
         if (!cancelled) {
@@ -221,28 +258,25 @@ export default function Chat() {
     };
   }, [activeConversation?.id]);
 
-  async function searchUsers() {
-    if (!searchTerm.trim()) {
-      setSearchResults([]);
+  async function searchUsers(q, target = "inbox") {
+    const query = q.trim();
+    if (!query) {
+      if (target === "modal") setModalResults(suggestedUsers);
+      else setSearchResults([]);
       return;
     }
     setSearching(true);
-    setError("");
     try {
-      const res = await api.get(
-        `/users/search?q=${encodeURIComponent(searchTerm.trim())}`
-      );
-      setSearchResults((res.data || []).filter((item) => item.id !== user?.id));
-    } catch (err) {
-      setError(err.response?.data?.message || "Search failed");
+      const res = await api.get(`/users/search?q=${encodeURIComponent(query)}`);
+      const filtered = (res.data || []).filter((item) => item.id !== user?.id);
+      if (target === "modal") setModalResults(filtered);
+      else setSearchResults(filtered);
+    } catch {
+      if (target === "modal") setModalResults(suggestedUsers);
+      else setSearchResults([]);
     } finally {
       setSearching(false);
     }
-  }
-
-  function selectConversation(conversation) {
-    setActiveConversation(conversation);
-    setShowDetails(false);
   }
 
   function pushLastMessage(message) {
@@ -283,8 +317,12 @@ export default function Chat() {
     }
   }
 
-  function sendQuickLike() {
-    sendMessage("Liked your message");
+  // Quick Zoom meeting invite inside Chat
+  async function sendZoomInvite() {
+    if (!activeConversation) return;
+    const zoomLink = "https://zoom.us/start/videomeeting";
+    const inviteMessage = `📹 Let's jump on a Zoom Meeting: ${zoomLink}`;
+    sendMessage(inviteMessage);
   }
 
   function onComposerKeyDown(event) {
@@ -296,104 +334,217 @@ export default function Chat() {
 
   return (
     <AppLayout>
-      <div className="chat-shell">
-        {/* INBOX PANEL */}
+      <div className="x-dm-shell">
+        {/* ── LEFT PANE: INBOX LIST ── */}
         <aside
-          className={`chat-inbox ${activeConversation ? "hidden-on-mobile" : ""}`}
+          className={`x-dm-inbox ${activeConversation ? "hidden-mobile" : ""}`}
         >
-          <div className="chat-sidebar-header">
-            <div>
-              <p className="chat-kicker">Direct Stream</p>
-              <h1 className="gradient-header-text" style={{ fontSize: "14px" }}>
-                Messages
-              </h1>
-            </div>
-            <Link className="chat-profile-link" to={`/profile/${user?.username}`}>
-              <img src={avatarFor(user)} alt="" />
-            </Link>
-          </div>
-
-          <div className="chat-search-wrapper">
-            <div
-              className={`search-bar ${searchFocused || searchTerm ? "focused" : ""}`}
-            >
-              <input
-                value={searchTerm}
-                placeholder="Search..."
-                onFocus={() => setSearchFocused(true)}
-                onBlur={() => setSearchFocused(false)}
-                onChange={(event) => setSearchTerm(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") searchUsers();
-                }}
-              />
-              <button
-                type="button"
-                className="solid-btn search-submit-btn"
-                onClick={searchUsers}
-                disabled={searching || !searchTerm.trim()}
+          {/* Header */}
+          <div className="x-dm-header">
+            <h1 className="x-dm-header-title">
+              Inbox{" "}
+              <span
+                className="pl-serif-italic"
+                style={{ color: "var(--pl-green-text)", fontSize: 22 }}
               >
-                {searching ? "..." : "Find"}
+                chat
+              </span>
+            </h1>
+            <div className="x-dm-header-actions">
+              <button
+                className="x-dm-icon-btn"
+                title="Settings"
+                onClick={() => navigate("/profile/edit")}
+              >
+                <Settings size={19} />
+              </button>
+              <button
+                className="x-dm-icon-btn"
+                title="New message"
+                onClick={() => {
+                  setModalResults(suggestedUsers);
+                  setShowNewMessageModal(true);
+                }}
+              >
+                <MailPlus size={19} />
               </button>
             </div>
           </div>
 
+          {/* Search Box */}
+          <div className="x-dm-search-wrap">
+            <div className={`x-dm-search-box ${searchFocused ? "focused" : ""}`}>
+              <Search size={16} color="var(--x-text-secondary)" />
+              <input
+                value={searchTerm}
+                placeholder="Search conversations..."
+                onFocus={() => setSearchFocused(true)}
+                onBlur={() => setSearchFocused(false)}
+                onChange={(e) => {
+                  setSearchTerm(e.target.value);
+                  searchUsers(e.target.value, "inbox");
+                }}
+              />
+              {searchTerm && (
+                <button
+                  onClick={() => {
+                    setSearchTerm("");
+                    setSearchResults([]);
+                  }}
+                  style={{
+                    background: "transparent",
+                    border: "none",
+                    color: "var(--x-text-secondary)",
+                    cursor: "pointer",
+                  }}
+                >
+                  <X size={14} />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Search Results dropdown/list */}
           {searchResults.length > 0 && (
-            <div className="chat-search-results">
+            <div style={{ borderBottom: "1px solid var(--x-border)" }}>
+              <div
+                style={{
+                  padding: "8px 16px",
+                  fontSize: 12,
+                  fontWeight: 700,
+                  color: "var(--x-text-secondary)",
+                  textTransform: "uppercase",
+                }}
+              >
+                Search Results
+              </div>
               {searchResults.map((person) => (
                 <button
-                  type="button"
-                  className="chat-person-row"
                   key={person.id}
+                  className="x-dm-thread-item"
                   onClick={() => startConversation(person.id)}
                 >
-                  <img src={avatarFor(person)} alt="" />
-                  <span>
-                    <strong>@{person.username}</strong>
-                    <small>
-                      {person.bio || "Secure connection link available"}
-                    </small>
-                  </span>
+                  <img
+                    src={avatarFor(person)}
+                    alt=""
+                    className="x-dm-avatar"
+                  />
+                  <div className="x-dm-thread-content">
+                    <div className="x-dm-thread-name">
+                      {person.fullName || person.username}
+                    </div>
+                    <div className="x-dm-thread-handle">@{person.username}</div>
+                  </div>
                 </button>
               ))}
             </div>
           )}
 
-          <div className="chat-thread-list">
+          {/* Conversation List */}
+          <div className="x-dm-threads">
             {loading ? (
-              <div className="chat-loading-container">
-                <div className="chat-spinner" />
+              <div style={{ padding: 24, textAlign: "center", color: "var(--x-text-secondary)" }}>
+                Loading messages...
               </div>
             ) : conversations.length === 0 ? (
-              <div className="chat-empty-small">
-                Find engineers above to initialize streaming.
+              /* When no messages exist yet, show suggested developers directly */
+              <div style={{ padding: "16px" }}>
+                <div
+                  style={{
+                    fontSize: 12,
+                    fontWeight: 700,
+                    color: "var(--x-text-secondary)",
+                    textTransform: "uppercase",
+                    letterSpacing: "0.5px",
+                    marginBottom: 12,
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 6,
+                  }}
+                >
+                  <Users size={14} /> Suggested Builders
+                </div>
+                {suggestedUsers.length === 0 ? (
+                  <div style={{ fontSize: 13, color: "var(--x-text-secondary)", textAlign: "center", padding: 20 }}>
+                    Click the compose button above to search users and send a message.
+                  </div>
+                ) : (
+                  suggestedUsers.slice(0, 10).map((person) => (
+                    <button
+                      key={person.id}
+                      className="x-dm-thread-item"
+                      onClick={() => startConversation(person.id)}
+                      style={{ borderRadius: 12, marginBottom: 2 }}
+                    >
+                      <img
+                        src={avatarFor(person)}
+                        alt=""
+                        className="x-dm-avatar"
+                      />
+                      <div className="x-dm-thread-content">
+                        <div className="x-dm-thread-name">
+                          {person.fullName || person.username}
+                        </div>
+                        <div className="x-dm-thread-handle">@{person.username}</div>
+                        {person.bio && (
+                          <div
+                            style={{
+                              fontSize: 12,
+                              color: "var(--x-text-secondary)",
+                              marginTop: 2,
+                              whiteSpace: "nowrap",
+                              overflow: "hidden",
+                              textOverflow: "ellipsis",
+                            }}
+                          >
+                            {person.bio}
+                          </div>
+                        )}
+                      </div>
+                    </button>
+                  ))
+                )}
               </div>
             ) : (
-              conversations.map((conversation) => {
-                const otherUser = conversation.participants?.find(
-                  (participant) => participant.userId !== user?.id
+              conversations.map((c) => {
+                const peer = c.participants?.find(
+                  (p) => p.userId !== user?.id
                 )?.user;
-                const lastMessage = conversation.messages?.[0];
+                const lastMsg = c.messages?.[0];
+                const isActive = activeConversation?.id === c.id;
 
                 return (
                   <button
-                    type="button"
-                    className={`chat-thread ${activeConversation?.id === conversation.id ? "is-active" : ""}`}
-                    key={conversation.id}
-                    onClick={() => selectConversation(conversation)}
+                    key={c.id}
+                    className={`x-dm-thread-item ${isActive ? "active" : ""}`}
+                    onClick={() => {
+                      setActiveConversation(c);
+                      setShowDetails(false);
+                    }}
                   >
-                    <img src={avatarFor(otherUser)} alt="" />
-                    <span>
-                      <strong>@{otherUser?.username || "user"}</strong>
-                      <small>
-                        {lastMessage?.text || "No datalog footprints yet"}
-                      </small>
-                    </span>
-                    <time>
-                      {messageTime(
-                        lastMessage?.createdAt || conversation.createdAt
-                      )}
-                    </time>
+                    <img
+                      src={avatarFor(peer)}
+                      alt=""
+                      className="x-dm-avatar"
+                    />
+                    <div className="x-dm-thread-content">
+                      <div className="x-dm-thread-meta">
+                        <div className="x-dm-thread-names">
+                          <span className="x-dm-thread-name">
+                            {peer?.fullName || peer?.username || "User"}
+                          </span>
+                          <span className="x-dm-thread-handle">
+                            @{peer?.username}
+                          </span>
+                        </div>
+                        <time className="x-dm-thread-time">
+                          {formatMessageTime(lastMsg?.createdAt || c.createdAt)}
+                        </time>
+                      </div>
+                      <p className="x-dm-thread-snippet">
+                        {lastMsg?.text || "Started conversation"}
+                      </p>
+                    </div>
                   </button>
                 );
               })
@@ -401,119 +552,158 @@ export default function Chat() {
           </div>
         </aside>
 
-        {/* CORE CHAT FEED VIEWPORT */}
+        {/* ── RIGHT PANE: ACTIVE CHAT VIEW ── */}
         <section
-          className={`chat-main ${!activeConversation ? "hidden-on-mobile" : ""}`}
+          className={`x-dm-main ${!activeConversation ? "hidden-mobile" : ""}`}
         >
-          {error && <div className="chat-error">{error}</div>}
-
-          {!activeConversation ? (
-            <div className="chat-empty-state">
-              <div className="chat-empty-icon"></div>
-              <h2 className="gradient-header-text" style={{ fontSize: "16px" }}>
-                
-              </h2>
-            </div>
-          ) : (
+          {activeConversation ? (
             <>
-              <header className="chat-main-header">
-                <button
-                  type="button"
-                  className="glass-btn mobile-back-trigger"
-                  style={{ height: "28px", fontSize: "10px" }}
-                  onClick={() => setActiveConversation(null)}
-                >
-                  ✕ Close
-                </button>
-
-                <div
-                  className="chat-peer"
-                  style={{ display: "flex", alignItems: "center", gap: "10px" }}
-                >
-                  <img
-                    src={avatarFor(activeUser)}
-                    alt=""
-                    style={{ width: "32px", height: "32px" }}
-                  />
-                  <span style={{ display: "flex", flexDirection: "column" }}>
-                    <strong style={{ fontSize: "12px", color: "#fff" }}>
-                      @{activeUser?.username || "user"}
-                    </strong>
-                    <small
-                      style={{ fontSize: "9px", color: "var(--blue-bright)" }}
-                    >
-                      Channel Connected
-                    </small>
-                  </span>
+              {/* Header */}
+              <div className="x-dm-active-header">
+                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                  <button
+                    className="x-dm-icon-btn mobile-only"
+                    onClick={() => setActiveConversation(null)}
+                    style={{ marginRight: -4 }}
+                  >
+                    <ArrowLeft size={18} />
+                  </button>
+                  <Link
+                    to={`/profile/${activeUser?.username}`}
+                    className="x-dm-active-peer"
+                  >
+                    <img
+                      src={avatarFor(activeUser)}
+                      alt=""
+                      style={{
+                        width: 34,
+                        height: 34,
+                        borderRadius: "50%",
+                        objectFit: "cover",
+                        background: "var(--x-search-bg)",
+                      }}
+                    />
+                    <div>
+                      <div className="x-dm-active-peer-name">
+                        {activeUser?.fullName || activeUser?.username || "Developer"}
+                      </div>
+                      <div className="x-dm-active-peer-handle">
+                        @{activeUser?.username}
+                      </div>
+                    </div>
+                  </Link>
                 </div>
 
-                <div
-                  className="chat-actions"
-                  style={{ display: "flex", gap: "6px" }}
-                >
-                  {activeUser && (
-                    <Link
-                      className="glass-btn"
-                      style={{ height: "28px", fontSize: "10px" }}
-                      to={`/profile/${activeUser.username}`}
-                    >
-                      Profile
-                    </Link>
-                  )}
+                <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                  {/* DIRECT ZOOM CALL TRIGGER IN CHAT */}
                   <button
-                    type="button"
-                    className="dark-btn"
-                    style={{ height: "28px", fontSize: "10px" }}
-                    onClick={() => setShowDetails((value) => !value)}
+                    className="x-dm-icon-btn"
+                    title="Send Zoom Meeting Invite"
+                    onClick={sendZoomInvite}
+                    style={{ color: "var(--x-blue)" }}
                   >
-                    Meta Info
+                    <Video size={19} />
+                  </button>
+
+                  <button
+                    className="x-dm-icon-btn"
+                    title="Conversation details"
+                    onClick={() => setShowDetails((prev) => !prev)}
+                  >
+                    <Info size={18} />
                   </button>
                 </div>
-              </header>
+              </div>
 
-              {showDetails && (
-                <div className="chat-details">
+              {/* Messages Body */}
+              <div className="x-dm-messages-feed">
+                {/* Intro Card */}
+                <div className="x-dm-intro-card">
                   <img
                     src={avatarFor(activeUser)}
                     alt=""
-                    style={{ width: "36px", height: "36px" }}
+                    className="x-dm-intro-avatar"
                   />
-                  <div>
-                    <strong>@{activeUser?.username}</strong>
-                    <p>
-                      {activeUser?.bio || "No localized profile manifest found."}
-                    </p>
-                  </div>
+                  <h2 className="x-dm-intro-name">
+                    {activeUser?.fullName || activeUser?.username}
+                  </h2>
+                  <div className="x-dm-intro-handle">@{activeUser?.username}</div>
+                  {activeUser?.bio && (
+                    <p className="x-dm-intro-bio">{activeUser.bio}</p>
+                  )}
+                  <Link
+                    to={`/profile/${activeUser?.username}`}
+                    style={{
+                      padding: "6px 18px",
+                      borderRadius: "9999px",
+                      border: "1px solid var(--x-border)",
+                      fontSize: 13,
+                      fontWeight: 700,
+                      color: "var(--x-text)",
+                      textDecoration: "none",
+                      background: "var(--x-bg)",
+                    }}
+                  >
+                    View profile
+                  </Link>
                 </div>
-              )}
 
-              <div className="chat-messages">
+                {/* Messages list */}
                 {messagesLoading ? (
-                  <div className="chat-loading-container">
-                    <div className="chat-spinner" />
-                  </div>
-                ) : messages.length === 0 ? (
-                  <div className="chat-empty-small">
-                    Send system ping footprint to start connection sequence.
+                  <div style={{ textAlign: "center", padding: 20, color: "var(--x-text-secondary)" }}>
+                    Loading conversation...
                   </div>
                 ) : (
-                  messages.map((message) => {
-                    const isMine = message.senderId === user?.id;
+                  messages.map((m) => {
+                    const isMine = m.senderId === user?.id;
+                    const isZoom = m.text?.includes("zoom.us");
 
                     return (
                       <div
-                        className={`chat-message-row ${isMine ? "is-mine" : ""}`}
-                        key={message.id}
+                        key={m.id}
+                        className={`x-dm-row ${isMine ? "mine" : "theirs"}`}
                       >
-                        {!isMine && (
-                          <img
-                            src={avatarFor(message.sender || activeUser)}
-                            alt=""
-                          />
-                        )}
-                        <div className="chat-bubble-wrap">
-                          <div className="chat-bubble">{message.text}</div>
-                          <time>{messageTime(message.createdAt)}</time>
+                        <div className="x-dm-bubble-wrap">
+                          {!isMine && (
+                            <img
+                              src={avatarFor(m.sender || activeUser)}
+                              alt=""
+                              style={{
+                                width: 28,
+                                height: 28,
+                                borderRadius: "50%",
+                                objectFit: "cover",
+                                marginBottom: 2,
+                                background: "var(--x-search-bg)",
+                              }}
+                            />
+                          )}
+
+                          <div className={`x-dm-bubble ${isMine ? "mine" : "theirs"}`}>
+                            <div>{m.text}</div>
+
+                            {/* Rich Zoom Invite Card if message contains Zoom link */}
+                            {isZoom && (
+                              <div className="x-dm-zoom-card">
+                                <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, fontWeight: 700 }}>
+                                  <Video size={16} /> Zoom Meeting Link
+                                </div>
+                                <a
+                                  href="https://zoom.us/start/videomeeting"
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="x-dm-zoom-btn"
+                                >
+                                  <Video size={14} /> Join Zoom Call
+                                </a>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="x-dm-time">
+                          {formatMessageTime(m.createdAt)}
+                          {isMine && " · Sent"}
                         </div>
                       </div>
                     );
@@ -522,39 +712,193 @@ export default function Chat() {
                 <div ref={messagesEndRef} />
               </div>
 
-              <footer className="chat-composer">
-                <button
-                  type="button"
-                  className="chat-like-button"
-                  onClick={sendQuickLike}
-                  disabled={sending}
-                >
-                  ♥
-                </button>
+              {/* Bottom Composer */}
+              <div className="x-dm-composer">
+                <div className="x-dm-composer-actions">
+                  <button
+                    className="x-dm-action-btn"
+                    title="Send Zoom Meeting Invite"
+                    onClick={sendZoomInvite}
+                  >
+                    <Video size={18} />
+                  </button>
+                  <button
+                    className="x-dm-action-btn"
+                    title="Quick Like"
+                    onClick={() => sendMessage("Liked your message ❤️")}
+                  >
+                    <Heart size={18} />
+                  </button>
+                </div>
 
-                <div className="composer-input-wrapper glass">
+                <div className="x-dm-input-box">
                   <textarea
                     value={text}
-                    placeholder="Type message..."
-                    rows="1"
-                    onChange={(event) => setText(event.target.value)}
+                    placeholder="Start a new message"
+                    rows={1}
+                    onChange={(e) => setText(e.target.value)}
                     onKeyDown={onComposerKeyDown}
                   />
                 </div>
 
                 <button
-                  type="button"
-                  className="solid-btn"
-                  style={{ height: "30px", padding: "0 14px", borderRadius: "15px", fontSize: "11px" }}
-                  onClick={sendMessage}
+                  className="x-dm-send-btn"
+                  title="Send message"
+                  onClick={() => sendMessage()}
                   disabled={sending || !text.trim()}
                 >
-                  {sending ? "..." : "Send"}
+                  <Send size={18} />
                 </button>
-              </footer>
+              </div>
             </>
+          ) : (
+            /* EMPTY VIEW WHEN NO CHAT IS SELECTED */
+            <div className="x-dm-empty-view">
+              <h2 className="x-dm-empty-title">
+                Your{" "}
+                <span className="pl-serif-italic" style={{ color: "var(--pl-green-text)" }}>
+                  builder
+                </span>{" "}
+                inbox
+              </h2>
+              <p className="x-dm-empty-desc">
+                Select a conversation on the left or start a new thread to collaborate, share feedback, or jump into a call.
+              </p>
+              <button
+                className="x-dm-primary-btn"
+                onClick={() => {
+                  setModalResults(suggestedUsers);
+                  setShowNewMessageModal(true);
+                }}
+              >
+                Start a conversation
+              </button>
+            </div>
           )}
         </section>
+
+        {/* ── NEW MESSAGE POPUP MODAL ── */}
+        {showNewMessageModal && (
+          <div
+            style={{
+              position: "fixed",
+              top: 0,
+              left: 0,
+              right: 0,
+              bottom: 0,
+              background: "rgba(0, 0, 0, 0.6)",
+              backdropFilter: "blur(4px)",
+              zIndex: 100,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              padding: 16,
+            }}
+            onClick={() => setShowNewMessageModal(false)}
+          >
+            <div
+              style={{
+                width: "100%",
+                maxWidth: 480,
+                background: "var(--x-bg)",
+                border: "1px solid var(--x-border)",
+                borderRadius: 16,
+                overflow: "hidden",
+                boxShadow: "0 10px 40px rgba(0,0,0,0.5)",
+                display: "flex",
+                flexDirection: "column",
+                maxHeight: "80vh",
+              }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Modal Header */}
+              <div
+                style={{
+                  height: 54,
+                  padding: "0 16px",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  borderBottom: "1px solid var(--x-border)",
+                }}
+              >
+                <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+                  <button
+                    onClick={() => setShowNewMessageModal(false)}
+                    style={{
+                      background: "transparent",
+                      border: "none",
+                      color: "var(--x-text)",
+                      cursor: "pointer",
+                      padding: 4,
+                    }}
+                  >
+                    <X size={20} />
+                  </button>
+                  <h2 style={{ fontSize: 18, fontWeight: 800, margin: 0 }}>
+                    New message
+                  </h2>
+                </div>
+              </div>
+
+              {/* Search People Input */}
+              <div style={{ padding: "12px 16px", borderBottom: "1px solid var(--x-border)" }}>
+                <div className="x-dm-search-box focused">
+                  <Search size={16} color="var(--x-blue)" />
+                  <input
+                    autoFocus
+                    value={modalSearch}
+                    placeholder="Search people..."
+                    onChange={(e) => {
+                      setModalSearch(e.target.value);
+                      searchUsers(e.target.value, "modal");
+                    }}
+                  />
+                </div>
+              </div>
+
+              {/* Suggestions / Results */}
+              <div style={{ flex: 1, overflowY: "auto", padding: "8px 0" }}>
+                {modalResults.length > 0 ? (
+                  modalResults.map((person) => (
+                    <button
+                      key={person.id}
+                      className="x-dm-thread-item"
+                      onClick={() => startConversation(person.id)}
+                    >
+                      <img
+                        src={avatarFor(person)}
+                        alt=""
+                        className="x-dm-avatar"
+                      />
+                      <div className="x-dm-thread-content">
+                        <div className="x-dm-thread-name">
+                          {person.fullName || person.username}
+                        </div>
+                        <div className="x-dm-thread-handle">
+                          @{person.username}
+                        </div>
+                        {person.bio && (
+                          <div style={{ fontSize: 12, color: "var(--x-text-secondary)", marginTop: 2 }}>
+                            {person.bio}
+                          </div>
+                        )}
+                      </div>
+                    </button>
+                  ))
+                ) : modalSearch.trim() ? (
+                  <div style={{ padding: 24, textAlign: "center", color: "var(--x-text-secondary)" }}>
+                    No users found matching "{modalSearch}"
+                  </div>
+                ) : (
+                  <div style={{ padding: 24, textAlign: "center", color: "var(--x-text-secondary)" }}>
+                    Type a username to start a conversation.
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </AppLayout>
   );
