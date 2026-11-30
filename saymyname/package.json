@@ -1,0 +1,9 @@
+{
+  "name": "saymyname",
+  "version": "1.0.0",
+  "description": "A simple package that says your name",
+  "main": "index.js",
+  "keywords": ["name", "greet", "hello"],
+  "author": "Manish",
+  "license": "MIT"
+}
