@@ -4,18 +4,26 @@ import { useAuth } from "../context/AuthContext";
 import api from "../services/api";
 import LikeButton from "./LikeButton";
 import CommentSection from "./CommentSection";
-import { Share2 } from "lucide-react";
+import {
+  Share2,
+  Bookmark,
+  MoreHorizontal,
+  Check,
+  GitBranch,
+  ExternalLink,
+} from "lucide-react";
 
 export default function ProjectCard({ project }) {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const [open, setOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [shared, setShared] = useState(false);
+  const [bookmarked, setBookmarked] = useState(false);
 
-  async function handleDelete() {
-    const ok = window.confirm("Delete project?");
+  async function handleDelete(e) {
+    e.stopPropagation();
+    const ok = window.confirm("Delete this launch?");
     if (!ok) return;
-
     try {
       await api.delete(`/projects/${project.id}`);
       window.location.reload();
@@ -25,278 +33,286 @@ export default function ProjectCard({ project }) {
   }
 
   function handleShare() {
-    // Dummy share action — wire up to real share logic later
     setShared(true);
-    setTimeout(() => setShared(false), 1500);
+    navigator.clipboard?.writeText(
+      `${window.location.origin}/projects/${project.id}`
+    );
+    setTimeout(() => setShared(false), 2000);
+  }
+
+  function formatTimeAgo(dateStr) {
+    const diff = Date.now() - new Date(dateStr).getTime();
+    const mins = Math.floor(diff / 60000);
+    if (mins < 1) return "just now";
+    if (mins < 60) return `${mins}m`;
+    const hours = Math.floor(mins / 60);
+    if (hours < 24) return `${hours}h`;
+    const date = new Date(dateStr);
+    const months = [
+      "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+      "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+    return `${months[date.getMonth()]} ${date.getDate()}`;
   }
 
   return (
-    <div
-      className="card"
-      style={{
-        position: "relative",
-        width: "100%",
-        /* Completely transparent pristine glassmorphism framework */
-        background: "rgba(255, 255, 255, 0.02)",
-        backdropFilter: "blur(16px) saturate(140%)",
-        WebkitBackdropFilter: "blur(16px) saturate(140%)",
-        border: "1px solid var(--border)",
-        borderRadius: "var(--radius-xl)",
-        color: "var(--text)",
-        overflow: "hidden",
-        marginBottom: "13px",
-        boxShadow: "0 4px 30px rgba(0, 0, 0, 0.2)",
-      }}
+    <article
+      className="x-tweet"
+      style={{ position: "relative" }}
+      onClick={() => navigate(`/projects/${project.id}`)}
     >
-      {/* HEADER BLOCK */}
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          padding: "13px 15px",
-          borderBottom: "1px solid var(--border)",
-          background: "rgba(255, 255, 255, 0.01)",
+      {/* Avatar */}
+      <img
+        src={project.author?.avatar || "/default-avatar.svg"}
+        alt=""
+        className="x-tweet-avatar"
+        onError={(e) => {
+          e.currentTarget.src = "/default-avatar.svg";
         }}
-      >
-        <div
-          onClick={() => navigate(`/profile/${project.author?.username}`)}
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: "11px",
-            cursor: "pointer",
-          }}
-        >
-          <img
-            src={project.author?.avatar}
-            alt="avatar"
-            style={{
-              width: "39px",
-              height: "39px",
-              borderRadius: "50%",
-              objectFit: "cover",
-              border: "1px solid var(--border)",
+        onClick={(e) => {
+          e.stopPropagation();
+          navigate(`/profile/${project.author?.username}`);
+        }}
+      />
+
+      {/* Body */}
+      <div className="x-tweet-body">
+        {/* Header */}
+        <div className="x-tweet-header">
+          <span
+            className="x-tweet-name"
+            onClick={(e) => {
+              e.stopPropagation();
+              navigate(`/profile/${project.author?.username}`);
             }}
-          />
-
-          <div>
-            <div
-              style={{
-                fontFamily: "'Hookride', 'Space Grotesk', sans-serif",
-                fontWeight: "700",
-                fontSize: "13px",
-                letterSpacing: "0.02em",
-                color: "var(--text)",
-              }}
-            >
-              @{project.author?.username}
-            </div>
-
-            <div
-              style={{
-                fontSize: "10.5px",
-                color: "var(--text-dim)",
-                marginTop: "1px",
-              }}
-            >
-              {new Date(project.createdAt).toLocaleDateString()}
-            </div>
-          </div>
+            style={{ cursor: "pointer" }}
+          >
+            {project.author?.fullName || project.author?.username}
+          </span>
+          <span className="pl-verified-badge" title="Verified Builder">
+            <Check size={10} strokeWidth={3} />
+          </span>
+          <span className="x-tweet-handle">
+            @{project.author?.username}
+          </span>
+          <span className="x-tweet-dot">·</span>
+          <span className="x-tweet-time">
+            {formatTimeAgo(project.createdAt)}
+          </span>
         </div>
 
-        {/* SYSTEM DROP CONTROLS */}
-        {user?.id === project.authorId && (
-          <div style={{ position: "relative" }}>
-            <button
-              onClick={() => setOpen(!open)}
-              style={{
-                background: "transparent",
-                border: "none",
-                color: "var(--text-muted)",
-                fontSize: "18px",
-                padding: "4px 8px",
-                cursor: "pointer",
-              }}
-            >
-              ⋮
-            </button>
+        {/* Title */}
+        {project.title && (
+          <div className="pl-card-title">{project.title}</div>
+        )}
 
-            {open && (
-              <div
-                style={{
-                  position: "absolute",
-                  top: "110%",
-                  right: 0,
-                  background: "rgba(4, 18, 34, 0.96)",
-                  backdropFilter: "blur(20px)",
-                  border: "1px solid var(--border)",
-                  borderRadius: "var(--radius-md)",
-                  overflow: "hidden",
-                  minWidth: "110px",
-                  boxShadow: "var(--shadow-lg)",
-                  zIndex: 100,
-                }}
+        {/* Description */}
+        {project.description && (
+          <div
+            className="x-tweet-text"
+            style={{
+              marginBottom:
+                project.mediaUrl || project.githubUrl || project.demoUrl
+                  ? 12
+                  : 6,
+            }}
+          >
+            {project.description}
+          </div>
+        )}
+
+        {/* Proof-of-Work Links (Repo / Live Demo) */}
+        {(project.githubUrl || project.demoUrl) && (
+          <div
+            className="pl-card-links"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {project.githubUrl && (
+              <a
+                href={project.githubUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="pl-link-chip"
               >
-                <button
-                  onClick={() => navigate(`/projects/edit/${project.id}`)}
-                  style={{
-                    width: "100%",
-                    padding: "8px 12px",
-                    background: "transparent",
-                    border: "none",
-                    textAlign: "left",
-                    color: "var(--text)",
-                    fontFamily: "'Hookride', sans-serif",
-                    fontSize: "11px",
-                    fontWeight: "600",
-                    cursor: "pointer",
-                  }}
-                  onMouseEnter={(e) =>
-                    (e.target.style.background = "rgba(255, 255, 255, 0.08)")
-                  }
-                  onMouseLeave={(e) =>
-                    (e.target.style.background = "transparent")
-                  }
-                >
-                  Edit
-                </button>
-
-                <button
-                  onClick={handleDelete}
-                  style={{
-                    width: "100%",
-                    padding: "8px 12px",
-                    background: "transparent",
-                    border: "none",
-                    textAlign: "left",
-                    color: "#ff4a5a",
-                    fontFamily: "'Hookride', sans-serif",
-                    fontSize: "11px",
-                    fontWeight: "600",
-                    cursor: "pointer",
-                    borderTop: "1px solid var(--border)",
-                  }}
-                  onMouseEnter={(e) =>
-                    (e.target.style.background = "rgba(255, 74, 90, 0.12)")
-                  }
-                  onMouseLeave={(e) =>
-                    (e.target.style.background = "transparent")
-                  }
-                >
-                  Delete
-                </button>
-              </div>
+                <GitBranch size={13} />
+                <span>Source Repo</span>
+              </a>
+            )}
+            {project.demoUrl && (
+              <a
+                href={project.demoUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="pl-link-chip"
+              >
+                <ExternalLink size={13} />
+                <span>Live Demo</span>
+              </a>
             )}
           </div>
         )}
+
+        {/* Media */}
+        {project.mediaType === "image" && project.mediaUrl && (
+          <div className="x-tweet-media">
+            <img src={project.mediaUrl} alt={project.title || "project"} />
+          </div>
+        )}
+
+        {project.mediaType === "video" && project.mediaUrl && (
+          <div className="x-tweet-media">
+            <video
+              controls
+              src={project.mediaUrl}
+              onClick={(e) => e.stopPropagation()}
+            />
+          </div>
+        )}
+
+        {/* Peerlist Action Bar */}
+        <div className="x-tweet-actions">
+          <div className="pl-action-group">
+            {/* Peerlist Green Upvote */}
+            <LikeButton
+              projectId={project.id}
+              initialLikes={project._count?.likes || 0}
+              initialLiked={project.liked}
+            />
+
+            {/* Comment */}
+            <CommentSection
+              projectId={project.id}
+              count={project._count?.comments || 0}
+            />
+          </div>
+
+          {/* Bookmark & Share */}
+          <div className="pl-action-group">
+            <button
+              className="x-tweet-action"
+              onClick={(e) => {
+                e.stopPropagation();
+                setBookmarked(!bookmarked);
+              }}
+              title={bookmarked ? "Saved" : "Save"}
+              style={{
+                color: bookmarked ? "var(--pl-green-text)" : undefined,
+                background: bookmarked ? "var(--pl-green-soft)" : undefined,
+              }}
+            >
+              <Bookmark
+                size={16}
+                fill={bookmarked ? "currentColor" : "none"}
+              />
+            </button>
+            <button
+              className="x-tweet-action share"
+              onClick={(e) => {
+                e.stopPropagation();
+                handleShare();
+              }}
+              title="Copy link"
+            >
+              {shared ? (
+                <Check size={15} color="var(--pl-green-text)" />
+              ) : (
+                <Share2 size={16} />
+              )}
+              {shared && (
+                <span
+                  style={{
+                    fontSize: 12,
+                    color: "var(--pl-green-text)",
+                    fontWeight: 600,
+                  }}
+                >
+                  Copied
+                </span>
+              )}
+            </button>
+          </div>
+        </div>
       </div>
 
-      {/* METADATA DESCRIPTIVE AREA */}
-      <div style={{ padding: "15px" }}>
-        <h2
-          style={{
-            fontFamily: "'Hookride', 'Space Grotesk', sans-serif",
-            fontSize: "16px",
-            fontWeight: "700",
-            color: "var(--white)",
-            letterSpacing: "0.01em",
-            marginBottom: "5px",
-          }}
-        >
-          {project.title}
-        </h2>
+      {/* Author menu */}
+      {user?.id === project.authorId && (
+        <div style={{ position: "absolute", top: 14, right: 16 }}>
+          <button
+            className="x-tweet-more"
+            onClick={(e) => {
+              e.stopPropagation();
+              setMenuOpen(!menuOpen);
+            }}
+          >
+            <MoreHorizontal size={17} />
+          </button>
 
-        <p
-          style={{
-            fontSize: "12px",
-            color: "var(--text-muted)",
-            lineHeight: "1.5",
-            margin: 0,
-          }}
-        >
-          {project.description}
-        </p>
-      </div>
-
-      {/* COMPONENT RESOURCE RENDERS */}
-      {project.mediaType === "image" && (
-        <img
-          src={project.mediaUrl}
-          alt="project"
-          style={{
-            width: "100%",
-            display: "block",
-            borderTop: "1px solid var(--border)",
-            borderBottom: "1px solid var(--border)",
-          }}
-        />
+          {menuOpen && (
+            <div
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                position: "absolute",
+                top: "100%",
+                right: 0,
+                background: "var(--pl-elevated)",
+                border: "1px solid var(--pl-border)",
+                borderRadius: 10,
+                overflow: "hidden",
+                minWidth: 150,
+                boxShadow: "var(--pl-shadow-md)",
+                zIndex: 100,
+                animation: "x-slide-up 0.15s ease",
+              }}
+            >
+              <button
+                onClick={() => navigate(`/projects/edit/${project.id}`)}
+                style={{
+                  width: "100%",
+                  padding: "10px 14px",
+                  background: "transparent",
+                  border: "none",
+                  textAlign: "left",
+                  color: "var(--pl-text)",
+                  fontSize: 13.5,
+                  fontWeight: 500,
+                  cursor: "pointer",
+                }}
+                onMouseEnter={(e) =>
+                  (e.currentTarget.style.background = "var(--pl-hover)")
+                }
+                onMouseLeave={(e) =>
+                  (e.currentTarget.style.background = "transparent")
+                }
+              >
+                Edit launch
+              </button>
+              <button
+                onClick={handleDelete}
+                style={{
+                  width: "100%",
+                  padding: "10px 14px",
+                  background: "transparent",
+                  border: "none",
+                  borderTop: "1px solid var(--pl-border)",
+                  textAlign: "left",
+                  color: "var(--pl-red)",
+                  fontSize: 13.5,
+                  fontWeight: 600,
+                  cursor: "pointer",
+                }}
+                onMouseEnter={(e) =>
+                  (e.currentTarget.style.background = "rgba(220,38,38,0.08)")
+                }
+                onMouseLeave={(e) =>
+                  (e.currentTarget.style.background = "transparent")
+                }
+              >
+                Delete
+              </button>
+            </div>
+          )}
+        </div>
       )}
-
-      {project.mediaType === "video" && (
-        <video
-          controls
-          src={project.mediaUrl}
-          style={{
-            width: "100%",
-            display: "block",
-            borderTop: "1px solid var(--border)",
-            borderBottom: "1px solid var(--border)",
-          }}
-        />
-      )}
-
-      {/* ACTION BAR */}
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: "15px",
-          padding: "12px 15px",
-          background: "rgba(255, 255, 255, 0.01)",
-          borderTop: "1px solid var(--border)",
-        }}
-      >
-        <LikeButton
-          projectId={project.id}
-          initialLikes={project._count?.likes || 0}
-          initialLiked={project.liked}
-        />
-
-        <CommentSection
-          projectId={project.id}
-          count={project._count?.comments || 0}
-        />
-
-        {/* DUMMY SHARE BUTTON */}
-        <button
-          onClick={handleShare}
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: "6px",
-            background: "transparent",
-            border: "none",
-            color: shared ? "var(--text)" : "var(--text-muted)",
-            fontFamily: "'Hookride', 'Space Grotesk', sans-serif",
-            fontSize: "12.5px",
-            fontWeight: "600",
-            cursor: "pointer",
-            padding: "4px 6px",
-            marginLeft: "auto",
-            transition: "color 0.18s ease, transform 0.18s ease",
-          }}
-          onMouseEnter={(e) => {
-            if (!shared) e.currentTarget.style.color = "var(--text)";
-          }}
-          onMouseLeave={(e) => {
-            if (!shared) e.currentTarget.style.color = "var(--text-muted)";
-          }}
-        >
-          <Share2 size={16} strokeWidth={2} />
-          {shared ? "Shared!" : "Share"}
-        </button>
-      </div>
-    </div>
+    </article>
   );
 }
