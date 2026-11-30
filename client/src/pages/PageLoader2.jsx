@@ -1,5 +1,7 @@
-import PageLoader from "../components/PageLoader";
-
 export default function PageLoader2() {
-  return <PageLoader text="" />;
+  return (
+    <div className="x-spinner" style={{ minHeight: "60vh" }}>
+      <div className="x-spinner-circle" />
+    </div>
+  );
 }
