@@ -1,27 +1,24 @@
 import { useState } from "react";
-
 import api from "../services/api";
 
-export default function FollowButton({ userId }) {
-  const [following, setFollowing] = useState(false);
-
+export default function FollowButton({ userId, initialFollowing = false }) {
+  const [following, setFollowing] = useState(initialFollowing);
   const [loading, setLoading] = useState(false);
+  const [hovered, setHovered] = useState(false);
 
-  async function handleFollow() {
+  async function handleFollow(e) {
+    e.stopPropagation();
     try {
       setLoading(true);
-
       if (following) {
         await api.delete(`/users/${userId}/follow`);
-
         setFollowing(false);
       } else {
         await api.post(`/users/${userId}/follow`);
-
         setFollowing(true);
       }
     } catch {
-      alert("Action failed");
+      console.log("Action failed");
     } finally {
       setLoading(false);
     }
@@ -31,37 +28,18 @@ export default function FollowButton({ userId }) {
     <button
       onClick={handleFollow}
       disabled={loading}
-      style={{
-        height: 48,
-
-        padding: "0 22px",
-
-        border: "none",
-
-        borderRadius: 999,
-
-        cursor: "pointer",
-
-        background: following
-          ? "rgba(255,255,255,.9)"
-          : "linear-gradient(135deg,#333,#111)",
-
-        color: following ? "#111827" : "#fff",
-
-        fontWeight: 700,
-
-        fontSize: 15,
-
-        backdropFilter: "blur(20px)",
-
-        boxShadow: following
-          ? "0 8px 22px rgba(0,0,0,.05)"
-          : "0 14px 40px rgba(0,0,0,.15)",
-
-        transition: ".25s",
-      }}
+      className={`x-follow-btn${following ? " following" : ""}`}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      style={{ height: 36, padding: "0 16px", fontSize: 15 }}
     >
-      {loading ? "Loading..." : following ? "Following" : "Follow"}
+      {loading
+        ? "..."
+        : following
+          ? hovered
+            ? "Unfollow"
+            : "Following"
+          : "Follow"}
     </button>
   );
 }
