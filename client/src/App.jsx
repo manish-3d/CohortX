@@ -121,7 +121,7 @@ function App() {
       />
       <Route
         path="/project/edit/:id"
-        elemetnt={
+        element={
           <ProtectedRoute>
             <EditProject />
           </ProtectedRoute>
