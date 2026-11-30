@@ -2,6 +2,16 @@ const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
 const prisma = require("../config/db");
 
+function signToken(user) {
+  return jwt.sign(
+    { id: user.id },
+    process.env.JWT_SECRET ||
+      process.env.SESSION_SECRET ||
+      "cohortx-dev-jwt-secret",
+    { expiresIn: "30d" }
+  );
+}
+
 function safeUser(user) {
   if (!user) {
     return null;
@@ -13,7 +23,15 @@ function safeUser(user) {
 
 exports.register = async (req, res) => {
   try {
-    const { username, email, password } = req.body;
+    const username = (req.body?.username || "").trim();
+    const email = (req.body?.email || "").trim().toLowerCase();
+    const password = req.body?.password || "";
+
+    if (!username || !email || !password) {
+      return res.status(400).json({
+        message: "Username, email, and password are required.",
+      });
+    }
 
     const hashedPassword = await bcrypt.hash(password, 10);
 
@@ -25,11 +43,36 @@ exports.register = async (req, res) => {
       },
     });
 
-    res.status(201).json(safeUser(user));
+    const payload = {
+      user: safeUser(user),
+      token: signToken(user),
+    };
+
+    if (typeof req.login === "function") {
+      return req.login(user, (err) => {
+        if (err) {
+          return res.status(201).json(payload);
+        }
+        return res.status(201).json(payload);
+      });
+    }
+
+    return res.status(201).json(payload);
   } catch (err) {
-    res.status(500).json({
-      message: err.message,
-      error: err.message,
+    if (err.code === "P2002") {
+      return res.status(409).json({
+        message: "An account with this email or username already exists.",
+      });
+    }
+
+    if (err.name === "PrismaClientInitializationError") {
+      return res.status(503).json({
+        message: "Database is currently unreachable. Check DATABASE_URL in server/.env.",
+      });
+    }
+
+    return res.status(500).json({
+      message: err.message || "Registration failed",
     });
   }
 };
