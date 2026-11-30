@@ -49,7 +49,7 @@ router.post("/login", (req, res, next) => {
 
     if (!user) {
       return res.status(401).json({
-        message: info.message,
+        message: info?.message || "Invalid email or password",
       });
     }
 
