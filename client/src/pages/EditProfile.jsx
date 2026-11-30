@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { ArrowLeft, Save } from "lucide-react";
 import AppLayout from "../layout/AppLayout";
 import api from "../services/api";
 
@@ -7,9 +8,11 @@ export default function EditProfile() {
   const navigate = useNavigate();
 
   const [loading, setLoading] = useState(false);
+  const [currentUser, setCurrentUser] = useState(null);
   const [form, setForm] = useState({
     bio: "",
     githubUsername: "",
+    leetcodeUsername: "",
     linkedinUrl: "",
     xUrl: "",
   });
@@ -21,9 +24,11 @@ export default function EditProfile() {
   async function loadProfile() {
     try {
       const res = await api.get("/auth/me");
+      setCurrentUser(res.data);
       setForm({
         bio: res.data.bio || "",
         githubUsername: res.data.githubUsername || "",
+        leetcodeUsername: res.data.leetcodeUsername || "",
         linkedinUrl: res.data.linkedinUrl || "",
         xUrl: res.data.xUrl || "",
       });
@@ -44,7 +49,8 @@ export default function EditProfile() {
     try {
       setLoading(true);
       await api.put("/users/profile/edit", form);
-      navigate(`/profile/${form.githubUsername || ""}`);
+      const profileUsername = currentUser?.username || form.githubUsername || "";
+      navigate(`/profile/${profileUsername}`);
     } catch {
       alert("Update failed");
     } finally {
@@ -52,261 +58,148 @@ export default function EditProfile() {
     }
   }
 
+  const labelStyle = {
+    display: "block",
+    fontSize: 12.5,
+    fontWeight: 600,
+    color: "var(--pl-text-secondary)",
+    marginBottom: 6,
+  };
+
   return (
     <AppLayout>
-      <div
+      {/* Header */}
+      <div className="x-page-title">
+        <button className="x-back-btn" onClick={() => navigate(-1)}>
+          <ArrowLeft size={18} />
+        </button>
+        <h1 style={{ flex: 1, margin: 0 }}>Profile Settings</h1>
+        <button
+          className="x-btn-primary"
+          onClick={handleSubmit}
+          disabled={loading}
+          style={{ height: 34, fontSize: 13 }}
+        >
+          <Save size={14} />
+          {loading ? "Saving..." : "Save Changes"}
+        </button>
+      </div>
+
+      <form
+        onSubmit={handleSubmit}
         style={{
-          position: "relative",
-          minHeight: "100vh",
-          width: "100%",
-          overflowX: "hidden",
-          background: "transparent",
-          boxSizing: "border-box",
-          fontFamily: "'Space Grotesk', sans-serif",
-          padding: "30px 16px 80px",
+          padding: 20,
+          display: "flex",
+          flexDirection: "column",
+          gap: 16,
         }}
       >
-        {/* Style Matrix Injector */}
-        <style>{`
-          @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700;900&display=swap');
-
-          * {
-            box-sizing: border-box;
-          }
-          .gradient-heading {
-            font-family: 'Space Grotesk', sans-serif;
-            background: linear-gradient(135deg, var(--text) 30%, var(--text-muted) 70%, var(--text-dim) 100%);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-            background-clip: text;
-          }
-          .premium-input {
-            width: 100%;
-            border: 1px solid rgba(255, 255, 255, 0.06);
-            border-radius: 14px;
-            padding: 14px 20px;
-            background: rgba(255, 255, 255, 0.02);
-            backdrop-filter: blur(8px);
-            -webkit-backdrop-filter: blur(8px);
-            color: #ffffff;
-            outline: none;
-            font-size: 15px;
-            font-family: 'Space Grotesk', sans-serif;
-            transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
-          }
-          .premium-input:focus {
-            border-color: var(--text);
-            background: var(--surface);
-            box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.05);
-          }
-          [data-theme="light"] .premium-input:focus {
-            box-shadow: 0 0 0 4px rgba(0, 0, 0, 0.03);
-          }
-          .premium-input::placeholder {
-            color: var(--text-dim);
-          }
-          .interactive-btn {
-            font-family: 'Space Grotesk', sans-serif;
-            transition: all 0.2s ease;
-          }
-          .interactive-btn:hover {
-            transform: translateY(-1px);
-            filter: brightness(1.1);
-          }
-          .interactive-btn:active {
-            transform: translateY(0);
-          }
-        `}</style>
-
-        {/* Global Floating Layout Container */}
-        <div style={{ maxWidth: 800, margin: "0 auto" }}>
-          {/* Back Navigation Trigger */}
-          <button
-            type="button"
-            onClick={() => navigate(-1)}
-            className="interactive-btn"
-            style={{
-              background: "rgba(255, 255, 255, 0.02)",
-              border: "1px solid rgba(255, 255, 255, 0.06)",
-              borderRadius: "999px",
-              padding: "6px 14px",
-              color: "#94a3b8",
-              cursor: "pointer",
-              display: "inline-flex",
-              alignItems: "center",
-              fontSize: 12,
-              fontWeight: 600,
-              marginBottom: 24,
-              backdropFilter: "blur(16px)",
-              WebkitBackdropFilter: "blur(16px)",
-            }}
-          >
-            Back
-          </button>
-
-          {/* Main Glassmorphic Workspace Container */}
-          <form
-            onSubmit={handleSubmit}
-            style={{
-              display: "flex",
-              flexDirection: "column",
-              gap: 24,
-              background: "var(--surface)",
-              backdropFilter: "blur(24px) saturate(120%)",
-              WebkitBackdropFilter: "blur(24px) saturate(120%)",
-              border: "1px solid var(--border)",
-              borderRadius: 28,
-              padding: "40px",
-              boxShadow: "0 20px 50px rgba(0, 0, 0, 0.3)",
-            }}
-          >
-            <div>
-              <h1
-                className="gradient-heading"
-                style={{
-                  margin: "0 0 6px 0",
-                  fontSize: 40,
-                  fontWeight: 900,
-                  letterSpacing: "-0.02em",
-                }}
-              >
-                Shape your identity
-              </h1>
-              <p
-                style={{
-                  color: "#64748b",
-                  margin: 0,
-                  fontSize: 14,
-                  lineHeight: 1.6,
-                }}
-              >
-                Customize how people see your profile.
-              </p>
-            </div>
-
-            {/* Inputs Grid */}
-            <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-              <div>
-                <label
-                  style={{
-                    display: "block",
-                    fontSize: 11,
-                    fontWeight: 700,
-                    color: "#64748b",
-                    marginBottom: 6,
-                    textTransform: "uppercase",
-                    letterSpacing: "0.05em",
-                  }}
-                >
-                  Bio
-                </label>
-                <textarea
-                  name="bio"
-                  value={form.bio}
-                  onChange={handleChange}
-                  placeholder="Tell people what you build..."
-                  className="premium-input"
-                  style={{ minHeight: 120, resize: "vertical" }}
-                />
-              </div>
-
-              <div>
-                <label
-                  style={{
-                    display: "block",
-                    fontSize: 11,
-                    fontWeight: 700,
-                    color: "#64748b",
-                    marginBottom: 6,
-                    textTransform: "uppercase",
-                    letterSpacing: "0.05em",
-                  }}
-                >
-                  GitHub Username
-                </label>
-                <input
-                  name="githubUsername"
-                  value={form.githubUsername}
-                  onChange={handleChange}
-                  placeholder="your-github"
-                  className="premium-input"
-                />
-              </div>
-
-              <div>
-                <label
-                  style={{
-                    display: "block",
-                    fontSize: 11,
-                    fontWeight: 700,
-                    color: "#64748b",
-                    marginBottom: 6,
-                    textTransform: "uppercase",
-                    letterSpacing: "0.05em",
-                  }}
-                >
-                  LinkedIn URL
-                </label>
-                <input
-                  name="linkedinUrl"
-                  value={form.linkedinUrl}
-                  onChange={handleChange}
-                  placeholder="linkedin.com/in/..."
-                  className="premium-input"
-                />
-              </div>
-
-              <div>
-                <label
-                  style={{
-                    display: "block",
-                    fontSize: 11,
-                    fontWeight: 700,
-                    color: "#64748b",
-                    marginBottom: 6,
-                    textTransform: "uppercase",
-                    letterSpacing: "0.05em",
-                  }}
-                >
-                  X URL
-                </label>
-                <input
-                  name="xUrl"
-                  value={form.xUrl}
-                  onChange={handleChange}
-                  placeholder="x.com/..."
-                  className="premium-input"
-                />
-              </div>
-            </div>
-
-            {/* Action Trigger Button */}
-            <button
-              disabled={loading}
-              className="interactive-btn"
-              style={{
-                height: 48,
-                width: "100%",
-                marginTop: 12,
-                border: 0,
-                cursor: loading ? "not-allowed" : "pointer",
-                borderRadius: 14,
-                color: "var(--bg)",
-                fontWeight: 700,
-                fontSize: 14,
-                background: "var(--text)",
-                boxShadow: "0 10px 25px rgba(0,0,0,0.1)",
-                opacity: loading ? 0.6 : 1,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-              }}
-            >
-              {loading ? "Saving Changes..." : "Save Changes"}
-            </button>
-          </form>
+        {/* About Card */}
+        <div
+          style={{
+            background: "var(--pl-surface)",
+            border: "1px solid var(--pl-border)",
+            borderRadius: 14,
+            padding: 18,
+          }}
+        >
+          <div style={{ fontSize: 14, fontWeight: 700, color: "var(--pl-text)", marginBottom: 12 }}>
+            About You
+          </div>
+          <label style={labelStyle}>Builder Bio &amp; Headline</label>
+          <textarea
+            name="bio"
+            value={form.bio}
+            onChange={handleChange}
+            placeholder="Full-stack engineer building developer tools..."
+            className="x-input"
+            style={{ minHeight: 100, resize: "vertical" }}
+          />
         </div>
-      </div>
+
+        {/* Proof of Work Integrations */}
+        <div
+          style={{
+            background: "var(--pl-surface)",
+            border: "1px solid var(--pl-border)",
+            borderRadius: 14,
+            padding: 18,
+            display: "flex",
+            flexDirection: "column",
+            gap: 14,
+          }}
+        >
+          <div>
+            <div style={{ fontSize: 14, fontWeight: 700, color: "var(--pl-text)" }}>
+              Proof-of-Work Integrations
+            </div>
+            <div style={{ fontSize: 12.5, color: "var(--pl-text-secondary)", marginTop: 2 }}>
+              Connect your handles to auto-sync contribution heatmaps on your profile.
+            </div>
+          </div>
+
+          <div>
+            <label style={labelStyle}>GitHub Username</label>
+            <input
+              name="githubUsername"
+              value={form.githubUsername}
+              onChange={handleChange}
+              placeholder="e.g. torvalds"
+              className="x-input"
+            />
+          </div>
+
+          <div>
+            <label style={labelStyle}>LeetCode Username</label>
+            <input
+              name="leetcodeUsername"
+              value={form.leetcodeUsername}
+              onChange={handleChange}
+              placeholder="e.g. your-leetcode-handle"
+              className="x-input"
+            />
+          </div>
+        </div>
+
+        {/* Social Links */}
+        <div
+          style={{
+            background: "var(--pl-surface)",
+            border: "1px solid var(--pl-border)",
+            borderRadius: 14,
+            padding: 18,
+            display: "flex",
+            flexDirection: "column",
+            gap: 14,
+          }}
+        >
+          <div style={{ fontSize: 14, fontWeight: 700, color: "var(--pl-text)" }}>
+            Social Profiles
+          </div>
+
+          <div>
+            <label style={labelStyle}>LinkedIn URL</label>
+            <input
+              name="linkedinUrl"
+              value={form.linkedinUrl}
+              onChange={handleChange}
+              placeholder="https://linkedin.com/in/..."
+              className="x-input"
+            />
+          </div>
+
+          <div>
+            <label style={labelStyle}>X (Twitter) URL</label>
+            <input
+              name="xUrl"
+              value={form.xUrl}
+              onChange={handleChange}
+              placeholder="https://x.com/..."
+              className="x-input"
+            />
+          </div>
+        </div>
+      </form>
     </AppLayout>
   );
 }
