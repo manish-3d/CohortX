@@ -1,5 +1,6 @@
 {
   "scripts": {
+    "dev": "nodemon server.js",
     "format": "prettier --write ."
   },
   "devDependencies": {
