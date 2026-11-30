@@ -1,5 +1,6 @@
 generator client {
-  provider = "prisma-client-js"
+  provider        = "prisma-client-js"
+  previewFeatures = ["driverAdapters"]
 }
 
 datasource db {
@@ -20,9 +21,11 @@ model User {
   avatar       String?
   notification Notification[]
 
-  githubUsername String?
-  linkedinUrl    String?
-  xUrl           String?
+  githubUsername   String?
+  linkedinUrl      String?
+  xUrl             String?
+  leetcodeUsername String?
+  leetcodeUrl      String?
 
   projects      Project[]
   comments      Comment[]
