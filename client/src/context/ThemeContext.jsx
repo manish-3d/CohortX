@@ -6,9 +6,7 @@ export function ThemeProvider({ children }) {
   const [theme, setTheme] = useState(() => {
     const saved = localStorage.getItem("cohortx-theme");
     if (saved === "light" || saved === "dark") return saved;
-    // Auto-detect from OS preference, default to dark
-    if (window.matchMedia?.("(prefers-color-scheme: light)").matches) return "light";
-    return "dark";
+    return "light";
   });
 
   useEffect(() => {
