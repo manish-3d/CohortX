@@ -71,7 +71,35 @@ exports.getProfile = async (req, res) => {
 };
 exports.updateProfile = async (req, res) => {
   try {
-    const { bio, avatar, githubUsername, linkedinUrl, xUrl } = req.body;
+    let {
+      bio,
+      avatar,
+      githubUsername,
+      linkedinUrl,
+      xUrl,
+      leetcodeUsername,
+      leetcodeUrl,
+    } = req.body;
+
+    if (githubUsername) {
+      githubUsername = githubUsername
+        .trim()
+        .replace(/^https?:\/\/(www\.)?github\.com\//i, "")
+        .replace(/\/.*$/, "")
+        .replace(/^@/, "");
+    }
+
+    if (leetcodeUsername) {
+      leetcodeUsername = leetcodeUsername
+        .trim()
+        .replace(/^https?:\/\/(www\.)?leetcode\.com\/(u\/)?/i, "")
+        .replace(/\/.*$/, "")
+        .replace(/^@/, "");
+    }
+
+    if (!leetcodeUrl && leetcodeUsername) {
+      leetcodeUrl = `https://leetcode.com/u/${leetcodeUsername}`;
+    }
 
     const user = await prisma.user.update({
       where: {
@@ -83,6 +111,8 @@ exports.updateProfile = async (req, res) => {
         githubUsername,
         linkedinUrl,
         xUrl,
+        leetcodeUsername,
+        leetcodeUrl,
       },
     });
 
