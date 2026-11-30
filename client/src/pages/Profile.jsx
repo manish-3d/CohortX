@@ -1,123 +1,56 @@
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { MessageCircle, Sparkles, Search, Share2, Check } from "lucide-react";
+import {
+  MessageSquare,
+  MapPin,
+  Link2,
+  Calendar,
+  ArrowLeft,
+  Share2,
+  Check,
+  Briefcase,
+} from "lucide-react";
 import api from "../services/api";
+import { useAuth } from "../context/AuthContext";
 
-import Navbar from "../components/Navbar";
 import ProjectCard from "../components/ProjectCard";
 import FollowButton from "../components/FollowButton";
 import AvatarUpload from "../components/AvatarUpload";
 import PageLoader from "../components/PageLoader";
 import SocialLinks from "../components/SocialLinks";
+import GithubStats from "../components/GithubStats";
+import LeetcodeStats from "../components/LeetcodeStats";
+import AppLayout from "../layout/AppLayout";
 
 export default function Profile() {
   const { username } = useParams();
   const navigate = useNavigate();
+  const auth = useAuth();
+  const currentUser = auth?.user;
 
   const [profile, setProfile] = useState(null);
   const [followModal, setFollowModal] = useState(null);
   const [followUsers, setFollowUsers] = useState([]);
   const [followLoading, setFollowLoading] = useState(false);
-
-  const [searchQuery, setSearchQuery] = useState("");
   const [copied, setCopied] = useState(false);
+  const [activeTab, setActiveTab] = useState("projects");
 
-  const canvasRef = useRef(null);
+  const isOwnProfile = Boolean(
+    currentUser &&
+      profile &&
+      (currentUser.id === profile.id || currentUser.username === profile.username)
+  );
 
   useEffect(() => {
     loadProfile();
   }, [username]);
-
-  // Asteroid Rain Particle Simulation
-  useEffect(() => {
-    if (!profile || !canvasRef.current) return;
-
-    const canvas = canvasRef.current;
-    const ctx = canvas.getContext("2d");
-    let animationFrameId;
-    let lastTime = null;
-
-    const resizeCanvas = () => {
-      canvas.width = window.innerWidth;
-      canvas.height = window.innerHeight;
-    };
-    resizeCanvas();
-    window.addEventListener("resize", resizeCanvas);
-
-    const asteroids = [];
-    const maxAsteroids = 40;
-
-    for (let i = 0; i < maxAsteroids; i++) {
-      asteroids.push({
-        x: Math.random() * canvas.width,
-        y: Math.random() * canvas.height - canvas.height,
-        length: Math.random() * 80 + 40,
-        speed: Math.random() * 3 + 2.5,
-        weight: Math.random() * 1.5 + 0.5,
-        opacity: Math.random() * 0.3 + 0.15,
-      });
-    }
-
-    const animate = (timestamp) => {
-      const dt =
-        lastTime === null ? 1 / 60 : Math.min((timestamp - lastTime) / 1000, 0.05);
-      const frameScale = dt * 60;
-      lastTime = timestamp;
-
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-      asteroids.forEach((asteroid) => {
-        const gradient = ctx.createLinearGradient(
-          asteroid.x,
-          asteroid.y,
-          asteroid.x - asteroid.length * 0.5,
-          asteroid.y - asteroid.length
-        );
-        gradient.addColorStop(0, `rgba(255, 255, 255, ${asteroid.opacity})`);
-        gradient.addColorStop(
-          0.3,
-          `rgba(200, 200, 200, ${asteroid.opacity * 0.5})`
-        );
-        gradient.addColorStop(1, "transparent");
-
-        ctx.strokeStyle = gradient;
-        ctx.lineWidth = asteroid.weight;
-        ctx.lineCap = "round";
-        ctx.beginPath();
-        ctx.moveTo(asteroid.x, asteroid.y);
-        ctx.lineTo(
-          asteroid.x - asteroid.length * 0.3,
-          asteroid.y - asteroid.length
-        );
-        ctx.stroke();
-
-        asteroid.y += asteroid.speed * frameScale;
-        asteroid.x += asteroid.speed * 0.12 * frameScale;
-
-        if (asteroid.y > canvas.height) {
-          asteroid.y = -asteroid.length;
-          asteroid.x = Math.random() * canvas.width;
-        }
-      });
-
-      animationFrameId = requestAnimationFrame(animate);
-    };
-
-    animationFrameId = requestAnimationFrame(animate);
-
-    return () => {
-      cancelAnimationFrame(animationFrameId);
-      lastTime = null;
-      window.removeEventListener("resize", resizeCanvas);
-    };
-  }, [profile]);
 
   async function loadProfile() {
     try {
       const res = await api.get(`/users/${username}`);
       setProfile(res.data);
     } catch {
-      alert("Failed to load profile");
+      console.log("Failed to load profile");
     }
   }
 
@@ -128,27 +61,16 @@ export default function Profile() {
       const res = await api.get(`/users/${profile.id}/${type}`);
       setFollowUsers(res.data);
     } catch {
-      alert("Failed to load users");
+      console.log("Failed to load users");
     } finally {
       setFollowLoading(false);
     }
   }
 
-  function visitUser(user) {
+  function visitUser(u) {
     setFollowModal(null);
-    navigate(`/profile/${user.username}`);
+    navigate(`/profile/${u.username}`);
   }
-
-  const loadingScreenStyle = {
-    background: "linear-gradient(135deg, #0a0a0a 0%, #111111 100%)",
-    width: "100%",
-    minHeight: "100vh",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    position: "relative",
-    overflow: "hidden"
-  };
 
   const handleShareProfile = () => {
     navigator.clipboard.writeText(window.location.href);
@@ -158,623 +80,467 @@ export default function Profile() {
 
   if (!profile) {
     return (
-      <div style={loadingScreenStyle}>
-        <PageLoader text="Loading profile..." minHeight="100vh" />
-      </div>
+      <AppLayout>
+        <PageLoader />
+      </AppLayout>
     );
   }
 
-  const filteredProjects =
-    profile.projects?.filter(
-      (project) =>
-        project.title?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        project.description?.toLowerCase().includes(searchQuery.toLowerCase())
-    ) || [];
+  const projects = profile.projects || [];
+  const joinDate = new Date(profile.createdAt || Date.now());
+  const months = [
+    "January", "February", "March", "April", "May", "June",
+    "July", "August", "September", "October", "November", "December",
+  ];
 
   return (
-    <div
-      style={{
-        position: "relative",
-        minHeight: "100vh",
-        width: "100%",
-        overflowX: "hidden",
-        background: "var(--bg)",
-        boxSizing: "border-box",
-      }}
-    >
-      {/* Global CSS Style Rules */}
-      <style>{`
-        * {
-          box-sizing: border-box;
-        }
-        @keyframes riverFlow {
-          0% { transform: translateX(0); }
-          100% { transform: translateX(-50%); }
-        }
-        .river-stream {
-          position: absolute;
-          bottom: 0;
-          left: 0;
-          width: 200%;
-          height: 70px;
-          background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 120' preserveAspectRatio='none'%3E%3Cpath d='M0,60 C300,100 300,20 600,60 C900,100 900,20 1200,60 L1200,120 L0,120 Z' fill='%23ffffff' fill-opacity='0.12'%3E%3C/path%3E%3C/svg%3E") repeat-x;
-          animation: riverFlow 10s linear infinite;
-          z-index: 2;
-          pointer-events: none;
-        }
-        .river-stream-secondary {
-          height: 85px;
-          background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 120' preserveAspectRatio='none'%3E%3Cpath d='M0,50 C300,20 300,90 600,50 C900,20 900,90 1200,50 L1200,120 L0,120 Z' fill='%23ffffff' fill-opacity='0.07'%3E%3C/path%3E%3C/svg%3E") repeat-x;
-          animation: riverFlow 6s linear infinite reverse;
-          z-index: 1;
-        }
-        
-        /* Forces interior image elements into a clean perfect circle geometry with no white leaking outer rims */
-        .profile-avatar-container img {
-          width: 100% !important;
-          height: 100% !important;
-          object-fit: cover !important;
-          border-radius: 50% !important;
-          aspect-ratio: 1 / 1 !important;
-          border: none !important;
-          outline: none !important;
-        }
-
-        .interactive-card {
-          transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.4s ease, border-color 0.4s ease !important;
-        }
-        .interactive-card:hover {
-          transform: translateY(-4px);
-          box-shadow: var(--shadow-lg) !important;
-          border-color: var(--border) !important;
-        }
-        .action-pill {
-          transition: all 0.25s ease;
-        }
-        .action-pill:hover {
-          transform: translateY(-2px);
-          filter: brightness(1.15);
-        }
-        
-        @media (max-width: 768px) {
-          .profile-main-card {
-            border-radius: 24px !important;
-          }
-          .profile-padding-box {
-            padding: 0 20px 30px !important;
-            margin-top: -75px !important;
-          }
-          .profile-flex-layout {
-            flex-direction: column !important;
-            align-items: center !important;
-            text-align: center !important;
-            gap: 20px !important;
-          }
-          .profile-meta-text {
-            margin-top: 0 !important;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-          }
-          .profile-title-row {
-            flex-direction: column !important;
-            gap: 10px !important;
-          }
-          .profile-username {
-            font-size: 32px !important;
-          }
-          .profile-actions-grid {
-            justify-content: center !important;
-            width: 100%;
-          }
-          .profile-stats-grid {
-            justify-content: center !important;
-            width: 100%;
-          }
-          .project-header-row {
-            flex-direction: column !important;
-            align-items: flex-start !important;
-            gap: 16px !important;
-          }
-          .search-wrapper-input {
-            max-width: 100% !important;
-          }
-          .modal-window-card {
-            width: 92% !important;
-            padding: 20px !important;
-            border-radius: 24px !important;
-          }
-        }
-      `}</style>
-
-      {/* Particle Overlay */}
-      <canvas
-        ref={canvasRef}
-        style={{
-          position: "fixed",
-          top: 0,
-          left: 0,
-          width: "100vw",
-          height: "100vh",
-          pointerEvents: "none",
-          zIndex: 0,
-        }}
-      />
-
-      <div style={{ position: "relative", zIndex: 10, width: "100%" }}>
-        <Navbar />
-
-        <div
-          style={{
-            maxWidth: 1100,
-            margin: "0 auto",
-            padding: "24px 16px 80px",
-            width: "100%",
-          }}
-        >
+    <AppLayout>
+      {/* ── Sticky Profile Header ── */}
+      <div className="x-page-title">
+        <button className="x-back-btn" onClick={() => navigate(-1)}>
+          <ArrowLeft size={18} />
+        </button>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <h1 style={{ margin: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              {profile.fullName || profile.username}
+            </h1>
+            <span className="pl-verified-badge">
+              <Check size={10} strokeWidth={3} />
+            </span>
+          </div>
           <div
-            className="profile-main-card interactive-card"
             style={{
-              overflow: "hidden",
-              borderRadius: 40,
-              background: "var(--surface)",
-              backdropFilter: "blur(24px)",
-              WebkitBackdropFilter: "blur(24px)",
-              border: "1px solid var(--border)",
-              boxShadow: "var(--shadow-lg)",
-              width: "100%",
+              fontSize: 12,
+              color: "var(--pl-text-secondary)",
+              fontWeight: 500,
             }}
           >
-            {/* Banner Segment with App Flowing River Motion Channels */}
-            <div
-              style={{
-                height: 220,
-                background: "var(--profile-banner)",
-                position: "relative",
-                overflow: "hidden",
-              }}
-            >
-              <div className="river-stream" />
-              <div className="river-stream river-stream-secondary" />
-
-              <div
-                style={{ position: "absolute", top: 16, right: 16, zIndex: 10 }}
-              >
-                <button
-                  onClick={handleShareProfile}
-                  className="action-pill"
-                  style={{
-                    background: "rgba(15, 23, 42, 0.65)",
-                    border: "1px solid rgba(255,255,255,0.15)",
-                    borderRadius: 999,
-                    padding: "8px 16px",
-                    color: "#fff",
-                    cursor: "pointer",
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 8,
-                    fontSize: 13,
-                    fontWeight: 600,
-                    backdropFilter: "blur(8px)",
-                  }}
-                >
-                  {copied ? (
-                    <Check size={14} color="#4ade80" />
-                  ) : (
-                    <Share2 size={14} />
-                  )}
-                  {copied ? "Copied" : "Share"}
-                </button>
-              </div>
-            </div>
-
-            {/* Profile Content Block */}
-            <div
-              className="profile-padding-box"
-              style={{
-                padding: "0 40px 40px",
-                marginTop: -75,
-                position: "relative",
-                zIndex: 5,
-              }}
-            >
-              <div
-                className="profile-flex-layout"
-                style={{ display: "flex", gap: 32, alignItems: "flex-start" }}
-              >
-                {/* Borderless Avatar Layer Shell - Unclipped for Settings Icon Visibility */}
-                <div
-                  className="profile-avatar-container"
-                  style={{
-                    background: "transparent",
-                    flexShrink: 0,
-                    width: 140,
-                    height: 140,
-                    aspectRatio: "1 / 1",
-                    position: "relative",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                  }}
-                >
-                  <AvatarUpload avatar={profile.avatar} />
-                </div>
-
-                <div
-                  className="profile-meta-text"
-                  style={{ flex: 1, marginTop: 85 }}
-                >
-                  <div
-                    className="profile-title-row"
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: 14,
-                      flexWrap: "wrap",
-                    }}
-                  >
-                    <h1
-                      className="profile-username"
-                      style={{
-                        margin: 0,
-                        fontSize: 38,
-                        fontWeight: 800,
-                        color: "#ffffff",
-                        letterSpacing: "-0.02em",
-                      }}
-                    >
-                      @{profile.username}
-                    </h1>
-
-                     <div
-                       style={{
-                         background: "var(--border)",
-                         color: "var(--text)",
-                         padding: "6px 14px",
-                         borderRadius: 999,
-                         display: "flex",
-                         alignItems: "center",
-                         gap: 6,
-                         fontSize: 13,
-                         fontWeight: 600,
-                         border: "1px solid var(--border)",
-                       }}
-                    >
-                      <Sparkles size={13} />
-                      Builder
-                    </div>
-                  </div>
-
-                  <p
-                    style={{
-                      color: "#94a3b8",
-                      margin: "14px 0 24px",
-                      fontSize: 16,
-                      lineHeight: "1.5",
-                      maxWidth: 600,
-                    }}
-                  >
-                    {profile.bio ||
-                      "Building high-performance environments on CohortX"}
-                  </p>
-
-                  <div
-                    style={{
-                      display: "flex",
-                      flexDirection: "column",
-                      gap: 20,
-                      width: "100%",
-                    }}
-                  >
-                    <div
-                      className="profile-actions-grid"
-                      style={{
-                        display: "flex",
-                        gap: 12,
-                        flexWrap: "wrap",
-                        alignItems: "center",
-                      }}
-                    >
-                      <FollowButton userId={profile.id} />
-
-                      <Link
-                        to={`/chat/${profile.id}`}
-                        className="action-pill"
-                        style={{
-                          height: 44,
-                          padding: "0 20px",
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "center",
-                          color: "#ffffff",
-                          background: "rgba(255, 255, 255, 0.05)",
-                          border: "1px solid rgba(255, 255, 255, 0.1)",
-                          borderRadius: 999,
-                          textDecoration: "none",
-                          fontWeight: 600,
-                          fontSize: 14,
-                        }}
-                      >
-                        <MessageCircle size={16} style={{ marginRight: 6 }} />
-                        Message
-                      </Link>
-                    </div>
-
-                    <div
-                      className="profile-stats-grid"
-                      style={{ display: "flex", gap: 12, flexWrap: "wrap" }}
-                    >
-                      <button
-                        onClick={() => openFollowList("followers")}
-                        className="action-pill"
-                        style={{
-                          border: "1px solid var(--border)",
-                          background: "rgba(255, 255, 255, 0.02)",
-                          color: "var(--text)",
-                          padding: "10px 18px",
-                          borderRadius: 14,
-                          cursor: "pointer",
-                          fontWeight: 700,
-                          fontSize: 14,
-                        }}
-                      >
-                        <span style={{ color: "var(--text)" }}>
-                          {profile._count?.followers || 0}
-                        </span>
-                        <span
-                          style={{
-                            marginLeft: 6,
-                            color: "var(--text-dim)",
-                            fontWeight: 500,
-                          }}
-                        >
-                          Followers
-                        </span>
-                      </button>
-
-                      <button
-                        onClick={() => openFollowList("following")}
-                        className="action-pill"
-                        style={{
-                          border: "1px solid var(--border)",
-                          background: "rgba(255, 255, 255, 0.02)",
-                          color: "var(--text)",
-                          padding: "10px 18px",
-                          borderRadius: 14,
-                          cursor: "pointer",
-                          fontWeight: 700,
-                          fontSize: 14,
-                        }}
-                      >
-                        <span style={{ color: "var(--text)" }}>
-                          {profile._count?.following || 0}
-                        </span>
-                        <span
-                          style={{
-                            marginLeft: 6,
-                            color: "var(--text-dim)",
-                            fontWeight: 500,
-                          }}
-                        >
-                          Following
-                        </span>
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
+            {projects.length} {projects.length === 1 ? "launch" : "launches"}
           </div>
-
-          {/* Social Network Node Connections Mapping */}
-          <div style={{ marginTop: 24, width: "100%" }}>
-            <SocialLinks
-              githubUsername={profile.githubUsername}
-              linkedinUrl={profile.linkedinUrl}
-              xUrl={profile.xUrl}
-            />
-          </div>
-
-          {/* Showcase Filter Catalogs Strip */}
-          <div
-            className="project-header-row"
-            style={{
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-              margin: "48px 0 20px",
-              width: "100%",
-            }}
-          >
-            <h2
-              style={{
-                margin: 0,
-                fontSize: 24,
-                fontWeight: 700,
-                color: "#ffffff",
-              }}
-            >
-              Showcase Catalog
-            </h2>
-
-            <div
-              className="search-wrapper-input"
-              style={{
-                position: "relative",
-                width: "100%",
-                maxWidth: 300,
-              }}
-            >
-              <Search
-                size={16}
-                style={{
-                  position: "absolute",
-                  left: 14,
-                  top: "50%",
-                  transform: "translateY(-50%)",
-                  color: "#64748b",
-                }}
-              />
-              <input
-                type="text"
-                placeholder="Filter workspaces..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                style={{
-                  width: "100%",
-                  padding: "10px 14px 10px 40px",
-                  background: "rgba(15, 23, 42, 0.5)",
-                  border: "1px solid rgba(255, 255, 255, 0.08)",
-                  borderRadius: 999,
-                  color: "#ffffff",
-                  fontSize: 13,
-                  outline: "none",
-                }}
-              />
-            </div>
-          </div>
-
-          {/* Render Active Deployed Repositories */}
-          {filteredProjects.length ? (
-            <div
-              style={{
-                display: "flex",
-                flexDirection: "column",
-                gap: 16,
-                width: "100%",
-              }}
-            >
-              {filteredProjects.map((project) => (
-                <div
-                  key={project.id}
-                  className="interactive-card"
-                  style={{
-                    borderRadius: 20,
-                    overflow: "hidden",
-                    width: "100%",
-                  }}
-                >
-                  <ProjectCard project={project} />
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div
-              style={{
-                background: "rgba(255,255,255,0.01)",
-                border: "1px solid rgba(255,255,255,0.04)",
-                padding: 40,
-                borderRadius: 24,
-                textAlign: "center",
-                color: "#64748b",
-                fontSize: 14,
-                width: "100%",
-              }}
-            >
-              {searchQuery
-                ? "No workspace items match your query parameter"
-                : "No project workflows deployed yet"}
-            </div>
-          )}
         </div>
       </div>
 
-      {/* Network Modal Overlays */}
-      {followModal && (
+      {/* ── Peerlist Subtle Editorial Banner ── */}
+      <div
+        style={{
+          height: 156,
+          background: profile.banner
+            ? `url(${profile.banner}) center/cover`
+            : "linear-gradient(135deg, rgba(0, 170, 69, 0.14) 0%, rgba(0, 170, 69, 0.03) 55%, var(--pl-surface-muted) 100%)",
+          borderBottom: "1px solid var(--pl-border)",
+          position: "relative",
+        }}
+      />
+
+      {/* ── Profile Identity Block ── */}
+      <div style={{ padding: "0 20px 18px" }}>
+        {/* Avatar + Actions Row */}
         <div
-          onClick={() => setFollowModal(null)}
           style={{
-            position: "fixed",
-            inset: 0,
-            background: "rgba(0, 0, 0, 0.75)",
-            backdropFilter: "blur(8px)",
-            WebkitBackdropFilter: "blur(8px)",
             display: "flex",
-            justifyContent: "center",
-            alignItems: "center",
-            zIndex: 9999,
-            padding: 16,
+            justifyContent: "space-between",
+            alignItems: "flex-end",
+            marginTop: -48,
+            marginBottom: 14,
+            gap: 12,
           }}
         >
           <div
-            className="modal-window-card"
-            onClick={(e) => e.stopPropagation()}
             style={{
-              width: "100%",
-              maxWidth: 420,
-              maxHeight: "70vh",
-              overflowY: "auto",
-              background: "#0f172a",
-              border: "1px solid rgba(255, 255, 255, 0.1)",
-              borderRadius: 28,
-              padding: 24,
-              boxShadow: "0 20px 50px rgba(0,0,0,0.5)",
+              width: 98,
+              height: 98,
+              borderRadius: "50%",
+              border: "4px solid var(--pl-bg)",
+              overflow: "hidden",
+              background: "var(--pl-surface)",
+              boxShadow: "var(--pl-shadow-sm)",
+              flexShrink: 0,
             }}
           >
-            <h2
+            {isOwnProfile ? (
+              <AvatarUpload avatar={profile.avatar} />
+            ) : (
+              <img
+                src={profile.avatar || "/default-avatar.svg"}
+                alt=""
+                onError={(e) => {
+                  e.currentTarget.src = "/default-avatar.svg";
+                }}
+                style={{
+                  width: "100%",
+                  height: "100%",
+                  objectFit: "cover",
+                  borderRadius: "50%",
+                }}
+              />
+            )}
+          </div>
+
+          {/* Actions */}
+          <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+            <button
+              className="x-btn-outline"
+              style={{ width: 34, height: 34, padding: 0 }}
+              onClick={handleShareProfile}
+              title="Copy profile link"
+            >
+              {copied ? <Check size={16} color="var(--pl-green-text)" /> : <Share2 size={16} />}
+            </button>
+
+            {!isOwnProfile && (
+              <Link
+                to={`/chat/${profile.id}`}
+                className="x-btn-outline"
+                style={{ height: 34, padding: "0 12px", textDecoration: "none" }}
+              >
+                <MessageSquare size={15} />
+                <span>Message</span>
+              </Link>
+            )}
+
+            {isOwnProfile ? (
+              <Link
+                to="/profile/edit"
+                className="x-btn-outline"
+                style={{ height: 34, padding: "0 14px", textDecoration: "none" }}
+              >
+                Edit profile
+              </Link>
+            ) : (
+              <FollowButton userId={profile.id} />
+            )}
+          </div>
+        </div>
+
+        {/* Name & Handle */}
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <h2
+            style={{
+              fontSize: 22,
+              fontWeight: 700,
+              color: "var(--pl-text)",
+              letterSpacing: "-0.02em",
+              margin: 0,
+            }}
+          >
+            {profile.fullName || profile.username}
+          </h2>
+          <span
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 5,
+              padding: "2px 9px",
+              borderRadius: 999,
+              background: "var(--pl-green-soft)",
+              border: "1px solid var(--pl-green-border)",
+              color: "var(--pl-green-text)",
+              fontSize: 11.5,
+              fontWeight: 600,
+            }}
+          >
+            <Briefcase size={11} />
+            Builder
+          </span>
+        </div>
+
+        <div
+          className="pl-mono"
+          style={{
+            fontSize: 13,
+            color: "var(--pl-text-secondary)",
+            marginTop: 2,
+            marginBottom: 12,
+          }}
+        >
+          @{profile.username}
+        </div>
+
+        {/* Bio */}
+        {profile.bio && (
+          <p
+            style={{
+              fontSize: 14.5,
+              color: "var(--pl-text)",
+              lineHeight: 1.55,
+              margin: "0 0 12px",
+            }}
+          >
+            {profile.bio}
+          </p>
+        )}
+
+        {/* Meta info row */}
+        <div
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            gap: "6px 16px",
+            fontSize: 13,
+            color: "var(--pl-text-secondary)",
+            marginBottom: 14,
+          }}
+        >
+          {profile.location && (
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+              <MapPin size={14} />
+              {profile.location}
+            </span>
+          )}
+          {(profile.githubUsername || profile.linkedinUrl || profile.xUrl) && (
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+              <Link2 size={14} />
+              <span style={{ color: "var(--pl-green-text)", fontWeight: 500 }}>
+                {profile.githubUsername
+                  ? `github.com/${profile.githubUsername}`
+                  : profile.xUrl || profile.linkedinUrl}
+              </span>
+            </span>
+          )}
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+            <Calendar size={14} />
+            Joined {months[joinDate.getMonth()]} {joinDate.getFullYear()}
+          </span>
+        </div>
+
+        {/* Followers / Following */}
+        <div style={{ display: "flex", gap: 20, fontSize: 13.5 }}>
+          <button
+            onClick={() => openFollowList("following")}
+            style={{
+              background: "transparent",
+              border: "none",
+              padding: 0,
+              cursor: "pointer",
+              color: "var(--pl-text)",
+              fontSize: 13.5,
+            }}
+          >
+            <span style={{ fontWeight: 700 }}>
+              {profile._count?.following || 0}
+            </span>{" "}
+            <span style={{ color: "var(--pl-text-secondary)" }}>Following</span>
+          </button>
+          <button
+            onClick={() => openFollowList("followers")}
+            style={{
+              background: "transparent",
+              border: "none",
+              padding: 0,
+              cursor: "pointer",
+              color: "var(--pl-text)",
+              fontSize: 13.5,
+            }}
+          >
+            <span style={{ fontWeight: 700 }}>
+              {profile._count?.followers || 0}
+            </span>{" "}
+            <span style={{ color: "var(--pl-text-secondary)" }}>Followers</span>
+          </button>
+        </div>
+      </div>
+
+      {/* ── Proof of Work Integrations ── */}
+      {(profile.githubUsername ||
+        profile.leetcodeUsername ||
+        profile.leetcodeUrl ||
+        profile.linkedinUrl ||
+        profile.xUrl) && (
+        <div
+          style={{
+            padding: "16px 20px 20px",
+            borderTop: "1px solid var(--pl-border)",
+            background: "var(--pl-surface-soft)",
+          }}
+        >
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              marginBottom: 12,
+            }}
+          >
+            <span
               style={{
-                textTransform: "capitalize",
-                margin: "0 0 16px",
-                color: "#fff",
-                fontSize: 20,
+                fontSize: 12,
+                fontWeight: 700,
+                textTransform: "uppercase",
+                letterSpacing: "0.06em",
+                color: "var(--pl-text-secondary)",
               }}
             >
-              {followModal}
-            </h2>
+              Proof of Work &amp; Links
+            </span>
+          </div>
 
-            {followLoading ? (
-              <div
-                style={{
-                  color: "#64748b",
-                  textAlign: "center",
-                  padding: "16px 0",
-                  fontSize: 14,
-                }}
-              >
-                Syncing nodes...
-              </div>
-            ) : (
-              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                {followUsers.map((user) => (
-                  <button
-                    key={user.id}
-                    onClick={() => visitUser(user)}
-                    className="action-pill"
-                    style={{
-                      width: "100%",
-                      display: "flex",
-                      gap: 12,
-                      alignItems: "center",
-                      border: 0,
-                      padding: 10,
-                      borderRadius: 14,
-                      background: "rgba(255, 255, 255, 0.02)",
-                      border: "1px solid rgba(255,255,255,0.04)",
-                      cursor: "pointer",
-                      textAlign: "left",
-                    }}
-                  >
-                    <img
-                      src={user.avatar}
-                      alt=""
-                      style={{
-                        width: 38,
-                        height: 38,
-                        borderRadius: "50%",
-                        objectFit: "cover",
-                        background: "#1e293b",
-                      }}
-                    />
-                    <strong style={{ color: "#fff", fontSize: 14 }}>
-                      @{user.username}
-                    </strong>
-                  </button>
-                ))}
-              </div>
+          <SocialLinks
+            githubUsername={profile.githubUsername}
+            leetcodeUsername={profile.leetcodeUsername}
+            leetcodeUrl={profile.leetcodeUrl}
+            linkedinUrl={profile.linkedinUrl}
+            xUrl={profile.xUrl}
+          />
+
+          <div style={{ marginTop: 12, display: "flex", flexDirection: "column", gap: 12 }}>
+            {profile.githubUsername && (
+              <GithubStats username={profile.githubUsername} />
+            )}
+            {(profile.leetcodeUsername || profile.leetcodeUrl) && (
+              <LeetcodeStats
+                username={profile.leetcodeUsername || profile.leetcodeUrl}
+              />
             )}
           </div>
         </div>
       )}
-    </div>
+
+      {/* ── Profile Tabs ── */}
+      <div
+        className="x-tabs"
+        style={{
+          borderTop: "1px solid var(--pl-border)",
+          borderBottom: "1px solid var(--pl-border)",
+        }}
+      >
+        <button
+          className={`x-tab${activeTab === "projects" ? " active" : ""}`}
+          onClick={() => setActiveTab("projects")}
+        >
+          Projects
+        </button>
+        <button
+          className={`x-tab${activeTab === "activity" ? " active" : ""}`}
+          onClick={() => setActiveTab("activity")}
+        >
+          Scroll
+        </button>
+        <button
+          className={`x-tab${activeTab === "media" ? " active" : ""}`}
+          onClick={() => setActiveTab("media")}
+        >
+          Media
+        </button>
+        <button
+          className={`x-tab${activeTab === "upvoted" ? " active" : ""}`}
+          onClick={() => setActiveTab("upvoted")}
+        >
+          Upvoted
+        </button>
+      </div>
+
+      {/* ── Projects List ── */}
+      {projects.length === 0 ? (
+        <div style={{ textAlign: "center", padding: "60px 28px" }}>
+          <h2
+            className="pl-serif"
+            style={{
+              fontSize: 30,
+              color: "var(--pl-text)",
+              marginBottom: 6,
+            }}
+          >
+            {isOwnProfile
+              ? "No launches yet"
+              : `@${profile.username} hasn't launched yet`}
+          </h2>
+          <p
+            style={{
+              fontSize: 14,
+              color: "var(--pl-text-secondary)",
+              margin: 0,
+              lineHeight: 1.5,
+            }}
+          >
+            {isOwnProfile
+              ? "Ship your first project to build your public proof-of-work portfolio."
+              : "Their launched builds and Scroll updates will appear here."}
+          </p>
+        </div>
+      ) : (
+        projects.map((project) => (
+          <ProjectCard key={project.id} project={project} />
+        ))
+      )}
+
+      {/* ── Follow Modal ── */}
+      {followModal && (
+        <div
+          className="x-modal-overlay"
+          onClick={() => setFollowModal(null)}
+        >
+          <div
+            className="x-modal"
+            onClick={(e) => e.stopPropagation()}
+            style={{ width: 420 }}
+          >
+            <div className="x-modal-header">
+              <button
+                className="x-modal-close"
+                onClick={() => setFollowModal(null)}
+              >
+                ✕
+              </button>
+              <span className="x-modal-title">
+                {followModal === "followers" ? "Followers" : "Following"}
+              </span>
+            </div>
+
+            {followLoading ? (
+              <div className="x-spinner" style={{ padding: "40px 0" }}>
+                <div className="x-spinner-circle" />
+              </div>
+            ) : followUsers.length === 0 ? (
+              <div
+                style={{
+                  textAlign: "center",
+                  padding: "40px 20px",
+                  color: "var(--pl-text-secondary)",
+                  fontSize: 14,
+                }}
+              >
+                No builders yet
+              </div>
+            ) : (
+              followUsers.map((u) => (
+                <div
+                  key={u.id}
+                  className="x-follow-card"
+                  onClick={() => visitUser(u)}
+                >
+                  <img
+                    src={u.avatar || "/default-avatar.svg"}
+                    alt=""
+                    className="x-follow-avatar"
+                    onError={(e) => {
+                      e.currentTarget.src = "/default-avatar.svg";
+                    }}
+                  />
+                  <div className="x-follow-info">
+                    <div className="x-follow-name">
+                      {u.fullName || u.username}
+                    </div>
+                    <div className="x-follow-handle">@{u.username}</div>
+                    {u.bio && (
+                      <div
+                        style={{
+                          fontSize: 13,
+                          color: "var(--pl-text-secondary)",
+                          marginTop: 4,
+                          lineHeight: 1.4,
+                        }}
+                      >
+                        {u.bio}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+    </AppLayout>
   );
 }
