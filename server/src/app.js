@@ -13,6 +13,7 @@ const followRoutes = require("./routes/followRoutes");
 const feedRoutes = require("./routes/feedRoutes");
 const uploadRoutes = require("./routes/uploadRoutes");
 const githubRoutes = require("./routes/githubRoutes");
+const leetcodeRoutes = require("./routes/leetcodeRoutes");
 const app = express();
 const webhookRoutes = require("./routes/webhookRoutes");
 const conversationRoutes = require("./routes/ConversationRoutes");
@@ -77,6 +78,7 @@ app.use("/feed", feedRoutes);
 app.use("/stories", storyRoutes);
 app.use("/upload", uploadRoutes);
 app.use("/github", githubRoutes);
+app.use("/leetcode", leetcodeRoutes);
 
 app.get("/", (req, res) => {
   res.json({ message: "CohortX API Running" });
@@ -85,5 +87,21 @@ app.use("/messages", messageRoutes);
 app.use("/conversations", conversationRoutes);
 app.use("/notifications", notificationRoutes);
 app.use("/live", liveRoutes);
+
+app.use((err, req, res, next) => {
+  if (res.headersSent) {
+    return next(err);
+  }
+
+  if (err?.name === "PrismaClientInitializationError") {
+    return res.status(503).json({
+      message: "Database is unreachable. Check DATABASE_URL in server/.env.",
+    });
+  }
+
+  return res.status(err?.status || 500).json({
+    message: err?.message || "Internal server error",
+  });
+});
+
 module.exports = app;
-``
