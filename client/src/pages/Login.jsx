@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { AnimatePresence, motion } from "framer-motion";
 import { useTheme } from "../context/ThemeContext";
 import CohortXLogo from "../components/CohortXLogo";
 import AsciiAdamHands from "../components/AsciiAdamHands";
@@ -425,57 +426,51 @@ export default function Login() {
   const navigate = useNavigate();
   const { theme, toggleTheme } = useTheme();
   const [activeDemo, setActiveDemo] = useState("project");
-  const [activeFeatureArrow, setActiveFeatureArrow] = useState(0);
-  const arrowTriggerRefs = useRef([]);
-  const arrowVisibilityRef = useRef(new Map());
+  const wioraTrackRef = useRef(null);
 
   const tagsDouble = useMemo(() => [...TAGS, ...TAGS], []);
   const activeFeatureIndex = DEMO_STEPS.findIndex((f) => f.demo === activeDemo);
   const safeFeatureIndex = activeFeatureIndex >= 0 ? activeFeatureIndex : 0;
   const activeFeature = DEMO_STEPS[safeFeatureIndex];
-  const activeFeaturePosition = FEATURE_DEMO_POSITIONS[safeFeatureIndex];
 
   useEffect(() => {
-    const triggers = arrowTriggerRefs.current.filter(Boolean);
-    if (!triggers.length || typeof IntersectionObserver === "undefined") {
-      setActiveFeatureArrow(0);
-      return undefined;
+    let rafId = null;
+
+    function handleScroll() {
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        const track = wioraTrackRef.current;
+        if (!track) return;
+        const rect = track.getBoundingClientRect();
+        const scrollable = Math.max(1, track.offsetHeight - window.innerHeight);
+        const passed = Math.min(scrollable, Math.max(0, -rect.top));
+        const progress = passed / scrollable;
+        const nextIndex = Math.min(
+          DEMO_STEPS.length - 1,
+          Math.max(0, Math.floor(progress * DEMO_STEPS.length * 0.999))
+        );
+        const nextDemo = DEMO_STEPS[nextIndex].demo;
+        setActiveDemo((prev) => (prev === nextDemo ? prev : nextDemo));
+      });
     }
 
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          const index = Number(entry.target.dataset.arrow);
-          if (entry.isIntersecting) {
-            arrowVisibilityRef.current.set(index, entry.intersectionRatio);
-          } else {
-            arrowVisibilityRef.current.delete(index);
-          }
-        });
-
-        const [activeIndex] = [...arrowVisibilityRef.current.entries()].sort(
-          (a, b) => b[1] - a[1]
-        )[0] || [null];
-
-        if (activeIndex !== null) {
-          setActiveDemo(DEMO_STEPS[activeIndex].demo);
-          setActiveFeatureArrow(Math.min(activeIndex, FEATURE_ARROW_PATHS.length - 1));
-        }
-      },
-      {
-        root: null,
-        rootMargin: "-30% 0px -30% 0px",
-        threshold: [0, 0.25, 0.5, 0.75, 1],
-      }
-    );
-
-    triggers.forEach((trigger) => observer.observe(trigger));
-    return () => observer.disconnect();
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    handleScroll();
+    return () => {
+      window.removeEventListener("scroll", handleScroll);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
   }, []);
 
-  function jumpToStep(index) {
+  function selectStep(index) {
     setActiveDemo(DEMO_STEPS[index].demo);
-    setActiveFeatureArrow(Math.min(index, FEATURE_ARROW_PATHS.length - 1));
+    const track = wioraTrackRef.current;
+    if (!track) return;
+    const trackTop = track.getBoundingClientRect().top + window.scrollY;
+    const scrollable = Math.max(1, track.offsetHeight - window.innerHeight);
+    const targetY = trackTop + ((index + 0.35) / DEMO_STEPS.length) * scrollable;
+    window.scrollTo({ top: targetY, behavior: "smooth" });
   }
 
   function githubLogin() {
@@ -568,116 +563,90 @@ export default function Login() {
         subtitle="Developers across CohortX ship with the world's most ambitious technologies."
       />
 
-      {/* ── INTERACTIVE PRODUCT WALKTHROUGH (CURVED PATH FLOW) */}
+      {/* ── WIORA-STYLE 2-COLUMN WORKFLOW SHOWCASE (COHORTX THEME) */}
       <section className="cx-features" id="features">
         <div className="section-eyebrow">Everything you need</div>
         <h2 className="section-title">
           Built for how builders <span style={{ fontStyle: "normal", color: "var(--cx-accent-text)" }}>actually</span> ship
         </h2>
         <p className="section-sub">
-          Scroll down to reveal each workflow along the path — one real CohortX view at a time.
+          Scroll feed, weekly Launchpad, verified developer profiles, live rooms, and direct inbox in one focused workspace.
         </p>
 
-        <div
-          className="feature-flow"
-          style={{
-            "--active-feature": safeFeatureIndex,
-            "--demo-top": activeFeaturePosition.top,
-            "--demo-left": activeFeaturePosition.left,
-          }}
-        >
-          <svg
-            className="feature-path"
-            viewBox="0 0 1000 1080"
-            aria-hidden="true"
-            focusable="false"
-          >
-            {FEATURE_ARROW_PATHS.map((path, index) => (
-              <path
-                key={path}
-                className={activeFeatureArrow === index ? "active" : ""}
-                d={path}
-                pathLength="1"
-              />
-            ))}
-            {activeFeatureArrow !== null && (
-              <g
-                key={`feature-arrow-head-${activeFeatureArrow}`}
-                className="feature-moving-arrow-head"
-              >
-                <polygon points="-14,-9 10,0 -14,9 -7,0" />
-                <animateMotion
-                  dur="2.4s"
-                  fill="freeze"
-                  rotate="auto"
-                  path={FEATURE_ARROW_PATHS[activeFeatureArrow]}
-                />
-              </g>
-            )}
-          </svg>
+        <div className="wiora-scroll-track" ref={wioraTrackRef}>
+          <div className="wiora-sticky-frame">
+            <div className="wiora-showcase">
+              <div className="wiora-left">
+                <div className="wiora-tabs" role="tablist" aria-label="CohortX workflows">
+                  {DEMO_STEPS.map((step, idx) => {
+                    const isActive = step.demo === activeDemo;
+                    return (
+                      <button
+                        key={step.demo}
+                        type="button"
+                        role="tab"
+                        aria-selected={isActive}
+                        className={`wiora-tab${isActive ? " active" : ""}`}
+                        onClick={() => selectStep(idx)}
+                      >
+                        {step.eyebrow}
+                      </button>
+                    );
+                  })}
+                </div>
 
-          <div className="feature-arrow-triggers" aria-hidden="true">
-            {FEATURE_ARROW_TRIGGERS.map((top, index) => (
-              <span
-                key={top}
-                ref={(node) => {
-                  arrowTriggerRefs.current[index] = node;
-                }}
-                data-arrow={index}
-                style={{ top }}
-              />
-            ))}
-          </div>
+                <div className="wiora-stepper">
+                  <div className="wiora-stepper-line" aria-hidden="true" />
+                  {DEMO_STEPS.map((step, idx) => {
+                    const isActive = step.demo === activeDemo;
+                    return (
+                      <button
+                        key={step.demo}
+                        type="button"
+                        className={`wiora-step${isActive ? " active" : ""}`}
+                        onClick={() => selectStep(idx)}
+                        aria-pressed={isActive}
+                      >
+                        <span className="wiora-step-num">{idx + 1}</span>
+                        <div className="wiora-step-copy">
+                          <div className="wiora-step-title">{step.title}</div>
+                          <p className="wiora-step-desc">{step.desc}</p>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
 
-          <div className="feature-map" aria-label="Landing page feature demos">
-            {DEMO_STEPS.map((f, idx) => {
-              const Icon = f.icon;
-              const isActive = f.demo === activeDemo;
-              return (
-                <button
-                  type="button"
-                  key={f.title}
-                  className={`feature-node${isActive ? " active" : " dimmed"}`}
-                  onClick={() => jumpToStep(idx)}
-                  aria-pressed={isActive}
+              <div className="wiora-right">
+                <div
+                  className="wiora-stage-card"
+                  style={{ "--step-idx": safeFeatureIndex }}
                 >
-                  <span className="feature-node-icon">
-                    <Icon size={17} strokeWidth={2.2} />
-                  </span>
-                  <span>{f.title}</span>
-                </button>
-              );
-            })}
+                  <div className="wiora-stage-bg" aria-hidden="true" />
+                  <div className="wiora-stage-head">
+                    <span className="wiora-stage-label">Your workspace</span>
+                    <span className="wiora-stage-pill">{activeFeature.eyebrow}</span>
+                  </div>
+
+                  <div className="wiora-stage-viewport">
+                    <AnimatePresence mode="wait">
+                      <motion.div
+                        key={activeFeature.demo}
+                        className="wiora-stage-preview"
+                        initial={{ opacity: 0, y: 38, scale: 0.91, filter: "blur(12px)" }}
+                        animate={{ opacity: 1, y: 0, scale: 1, filter: "blur(0px)" }}
+                        exit={{ opacity: 0, y: -32, scale: 0.93, filter: "blur(10px)" }}
+                        transition={{ duration: 0.46, ease: [0.16, 1, 0.3, 1] }}
+                      >
+                        <DemoPreview type={activeFeature.demo} />
+                      </motion.div>
+                    </AnimatePresence>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
-
-          {activeFeature && (
-            <article
-              key={`panel-${activeFeature.demo}`}
-              className="feature-demo-panel real-showcase-panel"
-              aria-live="polite"
-            >
-              <DemoPreview type={activeFeature.demo} />
-            </article>
-          )}
-        </div>
-
-        <div className="feature-mobile-list">
-          {DEMO_STEPS.map((f, idx) => {
-            const Icon = f.icon;
-            const isActive = f.demo === activeDemo;
-            return (
-              <button
-                type="button"
-                key={f.demo}
-                className={`feature-mobile-tab${isActive ? " active" : ""}`}
-                onClick={() => jumpToStep(idx)}
-                aria-pressed={isActive}
-              >
-                <Icon size={15} strokeWidth={2.2} />
-                <span>{f.eyebrow}</span>
-              </button>
-            );
-          })}
         </div>
       </section>
 

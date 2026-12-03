@@ -27,7 +27,7 @@
   font-family: var(--pl-font, "Inter", system-ui, sans-serif);
   color: var(--cx-text);
   background: var(--cx-bg-deep);
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 [data-theme="dark"] .cx-root {
@@ -470,167 +470,594 @@
   color: var(--cx-text-muted);
 }
 
-/* ── ZIGZAG CURVED PATH ARROW + 1-AT-A-TIME REAL SHOWCASE ── */
-.feature-flow {
+/* ── WIORA-STYLE 2-COLUMN STEPPER + LUMINOUS LIGHT STAGE ─── */
+.wiora-scroll-track {
   position: relative;
-  max-width: 1080px;
-  margin: 42px auto 0;
-  padding: 24px;
+  min-height: 290vh;
+  max-width: 1120px;
+  margin: 40px auto 0;
+}
+
+.wiora-sticky-frame {
+  position: sticky;
+  top: 88px;
+  padding-top: 8px;
+}
+
+.wiora-showcase {
+  max-width: 1120px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: 1fr 1.1fr;
+  gap: 44px;
+  align-items: center;
   text-align: left;
 }
 
-.feature-path {
-  position: absolute;
-  inset: 54px 44px 80px 44px;
-  width: calc(100% - 88px);
-  height: calc(100% - 134px);
-  overflow: visible;
-  pointer-events: none;
-  opacity: 0.96;
-  z-index: 1;
+.wiora-left {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
 }
 
-.feature-path > path {
-  fill: none;
-  stroke: var(--cx-accent);
-  stroke-width: 3;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-dasharray: 1;
-  stroke-dashoffset: 1;
-  opacity: 0;
-  filter: drop-shadow(0 0 8px rgba(0, 170, 69, 0.22));
+.wiora-tabs {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--cx-bg-mid);
+  border: 1px solid var(--cx-border);
+  width: fit-content;
+  max-width: 100%;
+  overflow-x: auto;
 }
 
-.feature-path > path.active {
-  opacity: 1;
-  animation: feature-arrow-draw 2.4s cubic-bezier(0.2, 0.68, 0.18, 1) forwards;
-}
-
-.feature-moving-arrow-head {
-  fill: var(--cx-accent);
-  filter: drop-shadow(0 0 8px rgba(0, 170, 69, 0.35));
-}
-
-@keyframes feature-arrow-draw {
-  0% { stroke-dashoffset: 1; }
-  100% { stroke-dashoffset: 0; }
-}
-
-.feature-arrow-triggers {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-
-.feature-arrow-triggers span {
-  position: absolute;
-  left: 20%;
-  right: 20%;
-  height: 190px;
-}
-
-.feature-map {
-  position: relative;
-  z-index: 2;
-  min-height: 1052px;
-}
-
-.feature-node,
-.feature-mobile-tab {
+.wiora-tab {
   border: 0;
-  color: var(--cx-text-muted);
   background: transparent;
+  color: var(--cx-text-muted);
+  font-family: var(--pl-font, "Inter", sans-serif);
+  font-size: 12px;
+  font-weight: 500;
+  padding: 7px 11px;
+  border-radius: 8px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+}
+
+.wiora-tab:hover {
+  color: var(--cx-text);
+}
+
+.wiora-tab.active {
+  background: var(--cx-bg-surf);
+  color: var(--cx-text);
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(13, 15, 18, 0.08), 0 0 0 1px var(--cx-border);
+}
+
+.wiora-stepper {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.wiora-stepper-line {
+  position: absolute;
+  left: 15px;
+  top: 16px;
+  bottom: 24px;
+  width: 1px;
+  background: var(--cx-border);
+  z-index: 0;
+}
+
+.wiora-step {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  text-align: left;
   cursor: pointer;
   font-family: var(--pl-font, "Inter", sans-serif);
-  transition:
-    opacity 0.38s ease,
-    transform 0.35s cubic-bezier(0.16, 1, 0.3, 1),
-    color 0.2s ease;
+  transition: opacity 0.2s ease, transform 0.2s ease;
 }
 
-.feature-node {
-  position: absolute;
-  width: clamp(228px, 27%, 300px);
-  min-height: 58px;
-  display: inline-flex;
-  align-items: center;
-  gap: 14px;
-  padding: 8px 10px;
-  border-radius: 12px;
-  font-size: 16px;
-  font-weight: 700;
-  text-align: left;
-}
-
-.feature-node:nth-child(1) { left: 1%; top: 32px; }
-.feature-node:nth-child(2) { left: 72%; top: 254px; }
-.feature-node:nth-child(3) { left: 1%; top: 476px; }
-.feature-node:nth-child(4) { left: 72%; top: 698px; }
-.feature-node:nth-child(5) { left: 1%; top: 920px; }
-
-.feature-node.dimmed {
-  opacity: 0;
-  pointer-events: none;
-  transform: translateY(8px) scale(0.95);
-}
-
-.feature-node.active {
-  opacity: 1;
-  color: var(--cx-text);
-  transform: translateY(-2px) scale(1);
-}
-
-.feature-node-icon {
-  width: 50px;
-  height: 50px;
-  flex: 0 0 auto;
+.wiora-step-num {
+  width: 31px;
+  height: 31px;
+  flex: 0 0 31px;
   border-radius: 50%;
   display: grid;
   place-items: center;
-  color: var(--cx-text);
+  font-size: 12.5px;
+  font-weight: 700;
   background: var(--cx-bg-surf);
   border: 1px solid var(--cx-border-strong);
-  box-shadow: var(--cx-card-shadow);
-  transition: all 0.22s ease;
+  color: var(--cx-text-dim);
+  transition: all 0.2s ease;
 }
 
-.feature-node.active .feature-node-icon {
-  color: #ffffff;
+.wiora-step:hover .wiora-step-num {
+  border-color: var(--cx-accent);
+  color: var(--cx-accent-text);
+}
+
+.wiora-step.active .wiora-step-num {
   background: var(--cx-accent);
   border-color: var(--cx-accent);
+  color: #ffffff;
+  box-shadow: 0 0 0 5px var(--cx-accent-soft);
+}
+
+.wiora-step-copy {
+  padding-top: 3px;
+}
+
+.wiora-step-title {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--cx-text-dim);
+  margin-bottom: 4px;
+  transition: color 0.2s ease;
+}
+
+.wiora-step:hover .wiora-step-title {
+  color: var(--cx-text-muted);
+}
+
+.wiora-step.active .wiora-step-title {
+  color: var(--cx-text);
+  font-weight: 700;
+}
+
+.wiora-step-desc {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--cx-text-dim);
+  transition: color 0.2s ease;
+}
+
+.wiora-step.active .wiora-step-desc {
+  color: var(--cx-text-muted);
+}
+
+/* ── RIGHT STAGE CARD (LUMINOUS LIGHT EMERALD + DEEP SHADOW) ─ */
+.wiora-right {
+  width: 100%;
+}
+
+.wiora-stage-card {
+  position: relative;
+  border-radius: 24px;
+  padding: 24px 26px 30px;
+  overflow: hidden;
+  border: 1px solid rgba(0, 170, 69, 0.18);
+  background: linear-gradient(145deg, #ffffff 0%, #f1fcf5 48%, #dcfce7 100%);
   box-shadow:
-    0 0 0 8px var(--cx-accent-soft),
-    0 12px 26px rgba(0, 170, 69, 0.28);
+    0 28px 65px -15px rgba(13, 15, 18, 0.14),
+    0 12px 28px -8px rgba(0, 170, 69, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  transition: box-shadow 0.4s ease, border-color 0.4s ease;
 }
 
-@keyframes featureStepReveal {
-  from {
-    opacity: 0;
-    transform: translateY(14px) scale(0.97);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
+[data-theme="dark"] .wiora-stage-card {
+  border-color: rgba(34, 197, 94, 0.28);
+  background: linear-gradient(145deg, #0d1a14 0%, #10241a 50%, #09140f 100%);
+  box-shadow:
+    0 28px 70px -15px rgba(0, 0, 0, 0.65),
+    0 12px 30px -8px rgba(0, 170, 69, 0.2);
 }
 
-.real-showcase-panel {
+.wiora-stage-bg {
   position: absolute;
-  left: var(--demo-left);
-  top: var(--demo-top);
-  z-index: 4;
-  width: clamp(420px, 48%, 540px);
-  padding: 0;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-  animation: featureStepReveal 0.42s cubic-bezier(0.16, 1, 0.3, 1) both;
+  inset: -20%;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at calc(20% + var(--step-idx, 0) * 14%) 22%, rgba(0, 170, 69, 0.22) 0%, transparent 46%),
+    radial-gradient(circle at calc(84% - var(--step-idx, 0) * 12%) 76%, rgba(16, 185, 129, 0.2) 0%, transparent 48%),
+    radial-gradient(circle at 50% 45%, rgba(255, 255, 255, 0.78) 0%, transparent 62%);
+  transition: background 0.65s cubic-bezier(0.16, 1, 0.3, 1), transform 0.65s cubic-bezier(0.16, 1, 0.3, 1);
+  transform: translate3d(calc((var(--step-idx, 0) - 2) * 8px), 0, 0);
+}
+
+[data-theme="dark"] .wiora-stage-bg {
+  background:
+    radial-gradient(circle at calc(20% + var(--step-idx, 0) * 14%) 22%, rgba(0, 170, 69, 0.35) 0%, transparent 46%),
+    radial-gradient(circle at calc(84% - var(--step-idx, 0) * 12%) 76%, rgba(16, 185, 129, 0.28) 0%, transparent 48%);
+}
+
+.wiora-stage-head {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 18px;
+}
+
+.wiora-stage-label {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--cx-text);
+  letter-spacing: -0.01em;
+}
+
+.wiora-stage-pill {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--cx-accent-text);
+  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid rgba(0, 170, 69, 0.25);
+  backdrop-filter: blur(8px);
+  padding: 4px 11px;
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(0, 170, 69, 0.08);
+}
+
+[data-theme="dark"] .wiora-stage-pill {
+  background: rgba(15, 25, 20, 0.78);
+  color: #4ade80;
+}
+
+.wiora-stage-viewport {
+  position: relative;
+  z-index: 2;
+  height: 320px;
+}
+
+.wiora-stage-preview {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  will-change: transform, opacity, filter;
+}
+
+/* ── SPACIOUS WIORA-STYLE INNER CARD (COHORTX THEME) ─────── */
+.wiora-inner-card {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 20px 22px;
+  border-radius: 16px;
+  background: var(--cx-bg-surf);
+  border: 1px solid var(--cx-border);
+  box-shadow:
+    0 18px 40px -12px rgba(13, 15, 18, 0.12),
+    0 4px 12px rgba(0, 170, 69, 0.06);
+}
+
+.wi-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.wi-author {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.wi-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.wi-name {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--cx-text);
+}
+
+.wi-sub {
+  font-size: 11.5px;
+  color: var(--cx-text-muted);
+}
+
+.wi-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.015em;
+  color: var(--cx-text);
+}
+
+.wi-desc {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--cx-text-muted);
+}
+
+.wi-kv-box {
+  background: var(--cx-bg-mid);
+  border: 1px solid var(--cx-border);
+  border-radius: 12px;
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.wi-kv-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+}
+
+.wi-kv-row + .wi-kv-row {
+  padding-top: 8px;
+  border-top: 1px solid var(--cx-border);
+}
+
+.wi-kv-row > span {
+  color: var(--cx-text-muted);
+  font-weight: 500;
+}
+
+.wi-kv-row > strong {
+  color: var(--cx-text);
+  font-weight: 600;
+  text-align: right;
+}
+
+.wi-pow-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: var(--cx-text-muted);
+}
+
+.wi-pow-head strong {
+  color: var(--cx-text);
+}
+
+.wi-pill-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.wi-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 7px;
+  font-size: 11.5px;
+  font-weight: 600;
+  background: var(--cx-bg-surf);
+  border: 1px solid var(--cx-border);
+  color: var(--cx-text);
+}
+
+.wi-pill.green {
+  background: var(--cx-accent-soft);
+  border-color: var(--cx-accent-border);
+  color: var(--cx-accent-text);
+}
+
+.wi-upvote {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--cx-border-strong);
+  background: var(--cx-bg-surf);
+  color: var(--cx-text);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.wi-upvote.active {
+  border-color: var(--cx-accent);
+  background: var(--cx-accent-soft);
+  color: var(--cx-accent-text);
+}
+
+.wi-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 13px;
+  border-radius: 999px;
+  border: none;
+  background: var(--cx-accent);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.wi-action-btn.secondary {
+  background: var(--cx-bg-mid);
+  color: var(--cx-text);
+  border: 1px solid var(--cx-border-strong);
+}
+
+.wi-live-badge {
+  background: rgba(239, 68, 68, 0.12);
+  color: #dc2626;
+  border: 1px solid rgba(239, 68, 68, 0.25);
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.wi-chat-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.wi-chat-line {
+  font-size: 12px;
+  color: var(--cx-text-muted);
+  background: var(--cx-bg-mid);
+  padding: 7px 11px;
+  border-radius: 9px;
+}
+
+.wi-chat-line b {
+  color: var(--cx-text);
+  margin-right: 6px;
+}
+
+.wi-code-block {
+  margin: 0;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: #0f172a;
+  color: #e2e8f0;
+  font-family: var(--pl-mono, monospace);
+  font-size: 12px;
+  line-height: 1.55;
+  overflow-x: auto;
+}
+
+.wi-code-block .kw { color: #c084fc; }
+.wi-code-block .fn { color: #60a5fa; }
+.wi-code-block .str { color: #4ade80; }
+
+.wi-terminal-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--cx-bg-mid);
+  border: 1px solid var(--cx-border);
+  font-family: var(--pl-mono, monospace);
+  font-size: 11.5px;
+  color: var(--cx-text);
+}
+
+.wi-dm-thread {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.wi-dm-bubble {
+  max-width: 82%;
+  padding: 8px 12px;
+  border-radius: 11px;
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.wi-dm-bubble.in {
+  align-self: flex-start;
+  background: var(--cx-bg-mid);
+  color: var(--cx-text);
+  border: 1px solid var(--cx-border);
+}
+
+.wi-dm-bubble.out {
+  align-self: flex-end;
+  background: var(--cx-accent);
+  color: #fff;
+}
+
+.wi-dm-compose {
+  display: flex;
+  gap: 8px;
+}
+
+.wi-dm-compose input {
+  flex: 1;
+  border: 1px solid var(--cx-border);
+  border-radius: 9px;
+  padding: 8px 12px;
+  font-size: 12.5px;
+  background: var(--cx-bg-mid);
+  color: var(--cx-text);
+  outline: none;
+}
+
+.wi-dm-compose button {
+  border: none;
+  background: var(--cx-accent);
+  color: #fff;
+  border-radius: 9px;
+  padding: 0 12px;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+
+.wi-foot-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: var(--cx-text-muted);
+}
+
+.wi-foot-note span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+@media (max-width: 960px) {
+  .wiora-scroll-track {
+    min-height: auto;
+  }
+  .wiora-sticky-frame {
+    position: relative;
+    top: auto;
+    padding-top: 0;
+  }
+  .wiora-showcase {
+    grid-template-columns: 1fr;
+    gap: 28px;
+  }
+  .wiora-stage-card {
+    padding: 18px 16px 22px;
+  }
+  .wiora-stage-viewport {
+    height: auto;
+    min-height: 340px;
+  }
 }
 
 /* ── REAL COHORTX UI SHOWCASE FRAME ──────────────────────── */
 .real-app-frame {
   width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
   border-radius: 14px;
   border: 1px solid var(--cx-border-strong);
   background: var(--cx-bg-deep);
@@ -677,7 +1104,9 @@
 .real-app-body {
   display: grid;
   grid-template-columns: 152px 1fr;
-  min-height: 292px;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .real-app-sidebar {
