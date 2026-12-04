@@ -9,6 +9,8 @@ import {
   ExternalLink,
   Users,
   Mic,
+  MicOff,
+  Monitor,
   Camera,
   Play,
   Square,
@@ -18,6 +20,7 @@ import {
 } from "lucide-react";
 import { io } from "socket.io-client";
 import AppLayout from "../layout/AppLayout";
+import LiveStreamChat from "../components/LiveStreamChat";
 import api from "../services/api";
 import { useAuth } from "../context/AuthContext";
 
@@ -54,6 +57,10 @@ export default function Live() {
   const [manualMeetingId, setManualMeetingId] = useState("");
   const [streamActive, setStreamActive] = useState(false);
   const [viewerCount, setViewerCount] = useState(1);
+  const [chatMessages, setChatMessages] = useState([]);
+  const [micRequests, setMicRequests] = useState([]);
+  const [approvedSpeakers, setApprovedSpeakers] = useState([]);
+  const [remoteAudioStreams, setRemoteAudioStreams] = useState([]);
 
   // WebRTC Stream refs
   const videoRef = useRef(null);
@@ -154,13 +161,19 @@ export default function Live() {
     }
   }
 
-  // WebRTC Browser Stream Controls (supports multiple viewers + late joiners)
-  async function startWebRTCStream() {
+  // WebRTC Browser Stream Controls (supports Camera/Screen + multi-viewer + IG-Live Mic Requests)
+  async function startWebRTCStream(source = "camera") {
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: true,
-        audio: true,
-      });
+      const stream =
+        source === "screen"
+          ? await navigator.mediaDevices.getDisplayMedia({
+              video: true,
+              audio: true,
+            })
+          : await navigator.mediaDevices.getUserMedia({
+              video: true,
+              audio: true,
+            });
       streamRef.current = stream;
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
@@ -182,6 +195,20 @@ export default function Live() {
         }
       });
 
+      socket.on("stream-chat", (message) => {
+        if (!message) return;
+        setChatMessages((prev) => [...prev.slice(-100), message]);
+      });
+
+      socket.on("mic-requested", ({ viewerId, user: requester }) => {
+        if (!viewerId) return;
+        setMicRequests((prev) =>
+          prev.some((r) => r.viewerId === viewerId)
+            ? prev
+            : [...prev, { viewerId, user: requester }]
+        );
+      });
+
       socket.on("viewer-joined", async ({ viewerId }) => {
         if (!viewerId || !streamRef.current) return;
 
@@ -195,6 +222,16 @@ export default function Live() {
         streamRef.current
           .getTracks()
           .forEach((track) => pc.addTrack(track, streamRef.current));
+
+        pc.ontrack = (event) => {
+          const remoteStream = event.streams?.[0];
+          if (remoteStream) {
+            setRemoteAudioStreams((prev) => [
+              ...prev.filter((s) => s.viewerId !== viewerId),
+              { viewerId, stream: remoteStream },
+            ]);
+          }
+        };
 
         pc.onicecandidate = (event) => {
           if (event.candidate) {
@@ -221,6 +258,17 @@ export default function Live() {
         socket.emit("offer", { room, targetId: viewerId, offer });
       });
 
+      socket.on("offer", async ({ offer, hostId }) => {
+        // Renegotiation offer when an approved speaker turns on their mic
+        const pc = peersRef.current.get(hostId);
+        if (pc && offer) {
+          await pc.setRemoteDescription(new RTCSessionDescription(offer));
+          const answer = await pc.createAnswer();
+          await pc.setLocalDescription(answer);
+          socket.emit("answer", { room, targetId: hostId, answer });
+        }
+      });
+
       socket.on("answer", async ({ answer, viewerId }) => {
         const pc = peersRef.current.get(viewerId);
         if (pc && answer) {
@@ -241,13 +289,52 @@ export default function Live() {
           pc.close();
           peersRef.current.delete(viewerId);
         }
+        setMicRequests((prev) => prev.filter((r) => r.viewerId !== viewerId));
+        setApprovedSpeakers((prev) => prev.filter((s) => s.viewerId !== viewerId));
+        setRemoteAudioStreams((prev) => prev.filter((s) => s.viewerId !== viewerId));
       });
 
       setStreamActive(true);
     } catch (err) {
       console.error("Camera stream error", err);
-      alert("Could not access camera/mic: " + err.message);
+      alert("Could not access camera/screen: " + err.message);
     }
+  }
+
+  function allowViewerMic(req) {
+    if (!socketRef.current || !roomIdRef.current) return;
+    socketRef.current.emit("grant-mic", {
+      room: roomIdRef.current,
+      targetId: req.viewerId,
+    });
+    setMicRequests((prev) => prev.filter((r) => r.viewerId !== req.viewerId));
+    setApprovedSpeakers((prev) =>
+      prev.some((s) => s.viewerId === req.viewerId) ? prev : [...prev, req]
+    );
+  }
+
+  function revokeViewerMic(viewerId) {
+    if (!socketRef.current || !roomIdRef.current) return;
+    socketRef.current.emit("revoke-mic", {
+      room: roomIdRef.current,
+      targetId: viewerId,
+    });
+    setApprovedSpeakers((prev) => prev.filter((s) => s.viewerId !== viewerId));
+    setRemoteAudioStreams((prev) => prev.filter((s) => s.viewerId !== viewerId));
+  }
+
+  function sendHostChat(text) {
+    if (!socketRef.current || !roomIdRef.current) return;
+    socketRef.current.emit("stream-chat", {
+      room: roomIdRef.current,
+      message: {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        username: user?.username || "host",
+        avatar: user?.avatar,
+        text,
+        role: "host",
+      },
+    });
   }
 
   function stopWebRTCStream() {
@@ -266,6 +353,9 @@ export default function Live() {
       socketRef.current = null;
     }
     roomIdRef.current = null;
+    setMicRequests([]);
+    setApprovedSpeakers([]);
+    setRemoteAudioStreams([]);
     setStreamActive(false);
   }
 
@@ -939,144 +1029,346 @@ export default function Live() {
             </div>
           )}
 
-          {/* TAB 2: WEBRTC BROWSER BROADCAST */}
+          {/* TAB 2: YOUTUBE + IG-LIVE DEVELOPER STUDIO (WHITE & GREEN) */}
           {activeTab === "stream" && (
-            <div>
-              <div
-                style={{
-                  background: "#000",
-                  border: "1px solid var(--x-border)",
-                  borderRadius: 16,
-                  overflow: "hidden",
-                  position: "relative",
-                  marginBottom: 20,
-                  aspectRatio: "16/9",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}
-              >
-                <video
-                  ref={videoRef}
-                  autoPlay
-                  muted
-                  playsInline
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fit, minmax(310px, 1fr))",
+                gap: 18,
+                alignItems: "start",
+              }}
+            >
+              <div>
+                <div
                   style={{
-                    width: "100%",
-                    height: "100%",
-                    objectFit: "cover",
-                    display: streamActive ? "block" : "none",
+                    background: "var(--pl-surface, #ffffff)",
+                    border: "1px solid var(--pl-border)",
+                    borderRadius: 14,
+                    overflow: "hidden",
+                    position: "relative",
+                    marginBottom: 14,
+                    aspectRatio: "16/9",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    boxShadow: "var(--pl-shadow-sm)",
                   }}
-                />
+                >
+                  <video
+                    ref={videoRef}
+                    autoPlay
+                    muted
+                    playsInline
+                    style={{
+                      width: "100%",
+                      height: "100%",
+                      objectFit: "cover",
+                      display: streamActive ? "block" : "none",
+                    }}
+                  />
 
-                {!streamActive && (
-                  <div style={{ textAlign: "center", color: "var(--x-text-secondary)", padding: 20 }}>
-                    <Camera size={48} style={{ margin: "0 auto 12px", opacity: 0.4 }} />
-                    <div style={{ fontWeight: 700, color: "var(--x-text)" }}>Camera is inactive</div>
-                    <div style={{ fontSize: 13, marginTop: 4 }}>
-                      Click "Start Stream" below to go live with your webcam & mic
+                  {!streamActive && (
+                    <div style={{ textAlign: "center", color: "var(--pl-text-secondary)", padding: 20 }}>
+                      <div
+                        style={{
+                          width: 56,
+                          height: 56,
+                          borderRadius: "50%",
+                          background: "rgba(0, 170, 69, 0.1)",
+                          color: "#00aa45",
+                          display: "grid",
+                          placeItems: "center",
+                          margin: "0 auto 12px",
+                        }}
+                      >
+                        <Camera size={26} />
+                      </div>
+                      <div style={{ fontWeight: 700, color: "var(--pl-text)", fontSize: 15 }}>
+                        Developer Live Studio
+                      </div>
+                      <div style={{ fontSize: 13, marginTop: 4 }}>
+                        Go live with your camera or share your screen for live coding
+                      </div>
                     </div>
-                  </div>
-                )}
+                  )}
 
-                {streamActive && (
-                  <div
-                    style={{
-                      position: "absolute",
-                      top: 14,
-                      left: 14,
-                      background: "rgba(0,0,0,0.7)",
-                      backdropFilter: "blur(6px)",
-                      padding: "4px 10px",
-                      borderRadius: "999px",
-                      display: "flex",
-                      alignItems: "center",
-                      gap: 6,
-                    }}
-                  >
-                    <span className="x-live-badge" style={{ fontSize: 10, padding: "2px 6px" }}>
-                      ● LIVE
-                    </span>
-                    <span style={{ fontSize: 12, color: "#fff", fontWeight: 600 }}>
-                      <Eye size={12} style={{ display: "inline", verticalAlign: "middle" }} /> {viewerCount}
-                    </span>
-                  </div>
-                )}
-              </div>
-
-              <div style={{ display: "flex", gap: 12 }}>
-                {!streamActive ? (
-                  <button
-                    onClick={startWebRTCStream}
-                    style={{
-                      flex: 1,
-                      padding: "12px",
-                      background: "var(--x-red)",
-                      color: "#fff",
-                      border: "none",
-                      borderRadius: "999px",
-                      fontWeight: 700,
-                      fontSize: 15,
-                      cursor: "pointer",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      gap: 8,
-                    }}
-                  >
-                    <Play size={18} />
-                    Start Stream Broadcast
-                  </button>
-                ) : (
-                  <div style={{ display: "flex", gap: 10, flex: 1 }}>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        copyInviteLink(
-                          `${window.location.origin}/watch/cohortx-${user?.id || "room"}`
-                        )
-                      }
+                  {streamActive && (
+                    <div
                       style={{
-                        padding: "12px 18px",
-                        background: "var(--x-surface)",
-                        border: "1px solid var(--x-border)",
-                        color: "var(--x-text)",
+                        position: "absolute",
+                        top: 12,
+                        left: 12,
+                        background: "rgba(255, 255, 255, 0.92)",
+                        border: "1px solid rgba(0, 170, 69, 0.3)",
+                        padding: "4px 10px",
                         borderRadius: "999px",
-                        fontWeight: 600,
-                        fontSize: 14,
-                        cursor: "pointer",
                         display: "flex",
                         alignItems: "center",
-                        gap: 6,
-                      }}
-                    >
-                      {copied ? <Check size={15} color="#00aa45" /> : <Copy size={15} />}
-                      {copied ? "Watch Link Copied" : "Copy Watch Link"}
-                    </button>
-                    <button
-                      onClick={stopWebRTCStream}
-                      style={{
-                        flex: 1,
-                        padding: "12px",
-                        background: "var(--x-surface)",
-                        border: "1px solid var(--x-red)",
-                        color: "var(--x-red)",
-                        borderRadius: "999px",
-                        fontWeight: 700,
-                        fontSize: 15,
-                        cursor: "pointer",
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
                         gap: 8,
                       }}
                     >
-                      <Square size={16} />
-                      Stop Broadcast
-                    </button>
+                      <span
+                        style={{
+                          fontSize: 10.5,
+                          fontWeight: 700,
+                          background: "#00aa45",
+                          color: "#fff",
+                          padding: "2px 7px",
+                          borderRadius: 999,
+                        }}
+                      >
+                        ● LIVE
+                      </span>
+                      <span style={{ fontSize: 12, color: "#0d0f12", fontWeight: 600 }}>
+                        <Eye size={12} style={{ display: "inline", verticalAlign: "middle" }} /> {viewerCount}
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                {/* Broadcast Controls */}
+                <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 14 }}>
+                  {!streamActive ? (
+                    <>
+                      <button
+                        onClick={() => startWebRTCStream("camera")}
+                        style={{
+                          flex: 1,
+                          padding: "11px 16px",
+                          background: "#00aa45",
+                          color: "#fff",
+                          border: "none",
+                          borderRadius: "999px",
+                          fontWeight: 700,
+                          fontSize: 14,
+                          cursor: "pointer",
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          gap: 8,
+                        }}
+                      >
+                        <Play size={16} />
+                        Go Live (Camera)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => startWebRTCStream("screen")}
+                        style={{
+                          padding: "11px 16px",
+                          background: "var(--pl-surface, #ffffff)",
+                          border: "1px solid var(--pl-border)",
+                          color: "var(--pl-text)",
+                          borderRadius: "999px",
+                          fontWeight: 600,
+                          fontSize: 14,
+                          cursor: "pointer",
+                          display: "flex",
+                          alignItems: "center",
+                          gap: 7,
+                        }}
+                      >
+                        <Monitor size={16} color="#00aa45" />
+                        Share Screen
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          copyInviteLink(
+                            `${window.location.origin}/watch/cohortx-${user?.id || "room"}`
+                          )
+                        }
+                        style={{
+                          padding: "10px 16px",
+                          background: "var(--pl-surface, #ffffff)",
+                          border: "1px solid var(--pl-border)",
+                          color: "var(--pl-text)",
+                          borderRadius: "999px",
+                          fontWeight: 600,
+                          fontSize: 13.5,
+                          cursor: "pointer",
+                          display: "flex",
+                          alignItems: "center",
+                          gap: 6,
+                        }}
+                      >
+                        {copied ? <Check size={15} color="#00aa45" /> : <Copy size={15} />}
+                        {copied ? "Watch Link Copied" : "Copy Watch Link"}
+                      </button>
+                      <button
+                        onClick={stopWebRTCStream}
+                        style={{
+                          flex: 1,
+                          padding: "10px 16px",
+                          background: "var(--pl-surface, #ffffff)",
+                          border: "1px solid #dc2626",
+                          color: "#dc2626",
+                          borderRadius: "999px",
+                          fontWeight: 700,
+                          fontSize: 14,
+                          cursor: "pointer",
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          gap: 8,
+                        }}
+                      >
+                        <Square size={15} />
+                        End Live
+                      </button>
+                    </>
+                  )}
+                </div>
+
+                {/* IG-Live Style Mic Requests & On-Stage Speakers */}
+                <div
+                  style={{
+                    background: "var(--pl-surface, #ffffff)",
+                    border: "1px solid var(--pl-border)",
+                    borderRadius: 14,
+                    padding: 14,
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: 10,
+                  }}
+                >
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                    <span style={{ fontWeight: 700, fontSize: 13.5, color: "var(--pl-text)" }}>
+                      Mic Requests &amp; On Stage
+                    </span>
+                    <span style={{ fontSize: 12, color: "var(--pl-text-secondary)" }}>
+                      {micRequests.length} waiting · {approvedSpeakers.length} on mic
+                    </span>
                   </div>
-                )}
+
+                  {micRequests.length === 0 && approvedSpeakers.length === 0 ? (
+                    <div style={{ fontSize: 12.5, color: "var(--pl-text-secondary)" }}>
+                      Viewers can request mic access from the watch page to join you live.
+                    </div>
+                  ) : (
+                    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                      {micRequests.map((req) => (
+                        <div
+                          key={req.viewerId}
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            padding: "8px 10px",
+                            borderRadius: 10,
+                            background: "var(--pl-surface-soft, #f9fafb)",
+                            border: "1px solid var(--pl-border)",
+                          }}
+                        >
+                          <span style={{ fontSize: 13, fontWeight: 600, color: "var(--pl-text)" }}>
+                            @{req.user?.username || "builder"} requested mic
+                          </span>
+                          <div style={{ display: "flex", gap: 6 }}>
+                            <button
+                              type="button"
+                              onClick={() => allowViewerMic(req)}
+                              style={{
+                                padding: "5px 12px",
+                                borderRadius: 999,
+                                border: "none",
+                                background: "#00aa45",
+                                color: "#fff",
+                                fontSize: 12,
+                                fontWeight: 600,
+                                cursor: "pointer",
+                              }}
+                            >
+                              Allow Mic
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setMicRequests((p) =>
+                                  p.filter((r) => r.viewerId !== req.viewerId)
+                                )
+                              }
+                              style={{
+                                padding: "5px 10px",
+                                borderRadius: 999,
+                                border: "1px solid var(--pl-border)",
+                                background: "transparent",
+                                color: "var(--pl-text-secondary)",
+                                fontSize: 12,
+                                cursor: "pointer",
+                              }}
+                            >
+                              Dismiss
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+
+                      {approvedSpeakers.map((sp) => (
+                        <div
+                          key={sp.viewerId}
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            padding: "8px 10px",
+                            borderRadius: 10,
+                            background: "rgba(0, 170, 69, 0.08)",
+                            border: "1px solid rgba(0, 170, 69, 0.25)",
+                          }}
+                        >
+                          <span style={{ fontSize: 13, fontWeight: 600, color: "#008a37" }}>
+                            <Mic size={13} style={{ display: "inline", verticalAlign: "middle" }} /> @{sp.user?.username || "builder"} (Mic Allowed)
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => revokeViewerMic(sp.viewerId)}
+                            style={{
+                              padding: "5px 10px",
+                              borderRadius: 999,
+                              border: "1px solid var(--pl-border)",
+                              background: "#ffffff",
+                              color: "#dc2626",
+                              fontSize: 12,
+                              fontWeight: 600,
+                              cursor: "pointer",
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: 4,
+                            }}
+                          >
+                            <MicOff size={12} /> Revoke
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Hidden audio elements to play approved speaker mics */}
+                  {remoteAudioStreams.map(({ viewerId, stream }) => (
+                    <audio
+                      key={viewerId}
+                      autoPlay
+                      ref={(el) => {
+                        if (el && el.srcObject !== stream) {
+                          el.srcObject = stream;
+                        }
+                      }}
+                    />
+                  ))}
+                </div>
               </div>
+
+              {/* Right Column: Live Developer Chat */}
+              <LiveStreamChat
+                messages={chatMessages}
+                onSendMessage={sendHostChat}
+                viewerCount={viewerCount}
+                title="Audience Chat"
+              />
             </div>
           )}
 

@@ -133,6 +133,37 @@ io.on("connection", (socket) => {
     broadcastViewerCount(room);
   });
 
+  /*
+   * YouTube + IG-Live Style Stream Chat & Mic Permissions
+   */
+  socket.on("stream-chat", ({ room, message } = {}) => {
+    if (!room || !message?.text) return;
+    io.to(room).emit("stream-chat", message);
+  });
+
+  socket.on("request-mic", ({ room, user } = {}) => {
+    if (!room) return;
+    const hostId = streamHosts.get(room);
+    if (hostId) {
+      io.to(hostId).emit("mic-requested", {
+        viewerId: socket.id,
+        user: user || { username: "Builder" },
+      });
+    }
+  });
+
+  socket.on("grant-mic", ({ room, targetId } = {}) => {
+    if (!room || !targetId) return;
+    io.to(targetId).emit("mic-granted", { room, hostId: socket.id });
+    io.to(room).emit("speaker-updated", { viewerId: targetId, allowed: true });
+  });
+
+  socket.on("revoke-mic", ({ room, targetId } = {}) => {
+    if (!room || !targetId) return;
+    io.to(targetId).emit("mic-revoked", { room });
+    io.to(room).emit("speaker-updated", { viewerId: targetId, allowed: false });
+  });
+
   socket.on("disconnect", () => {
     for (const [room, hostId] of streamHosts.entries()) {
       if (hostId === socket.id) {
