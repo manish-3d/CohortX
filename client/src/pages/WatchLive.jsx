@@ -5,22 +5,40 @@ import { io } from "socket.io-client";
 import AppLayout from "../layout/AppLayout";
 import api from "../services/api";
 
-const socketUrl = import.meta.env.VITE_API_URL || "http://localhost:5000";
+const isLocalhost =
+  typeof window !== "undefined" &&
+  (window.location.hostname === "localhost" ||
+    window.location.hostname === "127.0.0.1");
+
+const socketUrl =
+  import.meta.env.VITE_API_URL ||
+  (isLocalhost ? "http://localhost:10000" : "https://cohortx.onrender.com");
+
+const ICE_SERVERS = {
+  iceServers: [
+    { urls: "stun:stun.l.google.com:19302" },
+    { urls: "stun:stun1.l.google.com:19302" },
+  ],
+};
 
 export default function WatchLive() {
   const { room } = useParams();
   const navigate = useNavigate();
   const videoRef = useRef(null);
   const peer = useRef(null);
+  const socketRef = useRef(null);
+  const candidateQueue = useRef([]);
   const [liveInfo, setLiveInfo] = useState(null);
+  const [streamStatus, setStreamStatus] = useState("Connecting to stream...");
+  const [viewerCount, setViewerCount] = useState(1);
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     loadLiveDetails();
-    connect();
+    const cleanup = connect();
 
     return () => {
-      // update viewer count -1
+      cleanup();
       if (room && !room.startsWith("cohortx-")) {
         api.patch(`/live/${room}/view`, { change: -1 }).catch(() => {});
       }
@@ -33,7 +51,6 @@ export default function WatchLive() {
       const match = (res.data || []).find((l) => l.id === room);
       if (match) {
         setLiveInfo(match);
-        // increment viewer count
         api.patch(`/live/${room}/view`, { change: 1 }).catch(() => {});
       }
     } catch (e) {
@@ -41,36 +58,79 @@ export default function WatchLive() {
     }
   }
 
-  async function connect() {
-    const socket = io(socketUrl);
+  function connect() {
+    const socket = io(socketUrl, { withCredentials: true });
+    socketRef.current = socket;
+    let hostSocketId = null;
 
-    socket.emit("join-stream", room);
-    peer.current = new RTCPeerConnection();
+    const pc = new RTCPeerConnection(ICE_SERVERS);
+    peer.current = pc;
 
-    peer.current.ontrack = (event) => {
-      if (videoRef.current) {
+    pc.ontrack = (event) => {
+      if (videoRef.current && event.streams?.[0]) {
         videoRef.current.srcObject = event.streams[0];
+        setStreamStatus("connected");
       }
     };
 
-    peer.current.onicecandidate = (event) => {
+    pc.onicecandidate = (event) => {
       if (event.candidate) {
-        socket.emit("candidate", { room, candidate: event.candidate });
+        socket.emit("candidate", {
+          room,
+          targetId: hostSocketId,
+          candidate: event.candidate,
+        });
       }
     };
 
-    socket.on("offer", async (data) => {
-      await peer.current.setRemoteDescription(data.offer);
-      const answer = await peer.current.createAnswer();
-      await peer.current.setLocalDescription(answer);
-      socket.emit("answer", { room, answer });
+    socket.on("connect", () => {
+      setStreamStatus("Waiting for host stream...");
+      socket.emit("join-stream", { room, role: "viewer" });
     });
 
-    socket.on("candidate", async (data) => {
-      if (data.candidate) {
-        await peer.current.addIceCandidate(data.candidate);
+    socket.on("stream-viewers", ({ count }) => {
+      if (typeof count === "number") {
+        setViewerCount(count);
       }
     });
+
+    socket.on("offer", async ({ offer, hostId }) => {
+      if (!offer) return;
+      hostSocketId = hostId || null;
+      await pc.setRemoteDescription(new RTCSessionDescription(offer));
+
+      while (candidateQueue.current.length > 0) {
+        const queued = candidateQueue.current.shift();
+        await pc.addIceCandidate(new RTCIceCandidate(queued));
+      }
+
+      const answer = await pc.createAnswer();
+      await pc.setLocalDescription(answer);
+      socket.emit("answer", { room, targetId: hostSocketId, answer });
+    });
+
+    socket.on("candidate", async ({ candidate }) => {
+      if (!candidate) return;
+      if (pc.remoteDescription) {
+        await pc.addIceCandidate(new RTCIceCandidate(candidate));
+      } else {
+        candidateQueue.current.push(candidate);
+      }
+    });
+
+    socket.on("stream-ended", () => {
+      setStreamStatus("Host ended the live stream.");
+      if (videoRef.current) {
+        videoRef.current.srcObject = null;
+      }
+    });
+
+    return () => {
+      socket.emit("leave-stream", room);
+      socket.disconnect();
+      pc.close();
+      candidateQueue.current = [];
+    };
   }
 
   function handleShare() {
@@ -171,6 +231,28 @@ export default function WatchLive() {
                 display: "block",
               }}
             />
+            {streamStatus !== "connected" && (
+              <div
+                style={{
+                  position: "absolute",
+                  inset: 0,
+                  display: "flex",
+                  flexDirection: "column",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: 8,
+                  color: "#e5e7eb",
+                  background: "rgba(12, 14, 18, 0.72)",
+                  pointerEvents: "none",
+                }}
+              >
+                <Video size={34} style={{ opacity: 0.7 }} />
+                <span style={{ fontSize: 14, fontWeight: 600 }}>{streamStatus}</span>
+                <span style={{ fontSize: 12, color: "#9ca3af" }}>
+                  <Eye size={12} style={{ display: "inline", verticalAlign: "middle" }} /> {viewerCount} in room
+                </span>
+              </div>
+            )}
           </div>
 
           {/* Details & Zoom options */}

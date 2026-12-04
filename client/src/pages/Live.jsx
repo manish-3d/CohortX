@@ -21,7 +21,21 @@ import AppLayout from "../layout/AppLayout";
 import api from "../services/api";
 import { useAuth } from "../context/AuthContext";
 
-const socketUrl = import.meta.env.VITE_API_URL || "http://localhost:5000";
+const isLocalhost =
+  typeof window !== "undefined" &&
+  (window.location.hostname === "localhost" ||
+    window.location.hostname === "127.0.0.1");
+
+const socketUrl =
+  import.meta.env.VITE_API_URL ||
+  (isLocalhost ? "http://localhost:10000" : "https://cohortx.onrender.com");
+
+const ICE_SERVERS = {
+  iceServers: [
+    { urls: "stun:stun.l.google.com:19302" },
+    { urls: "stun:stun1.l.google.com:19302" },
+  ],
+};
 
 export default function Live() {
   const { user } = useAuth();
@@ -43,9 +57,16 @@ export default function Live() {
 
   // WebRTC Stream refs
   const videoRef = useRef(null);
-  const peerRef = useRef(null);
+  const peersRef = useRef(new Map());
   const socketRef = useRef(null);
   const streamRef = useRef(null);
+  const roomIdRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      stopWebRTCStream();
+    };
+  }, []);
 
   // Load active lives on mount
   useEffect(() => {
@@ -133,15 +154,9 @@ export default function Live() {
     }
   }
 
-  // WebRTC Browser Stream Controls
+  // WebRTC Browser Stream Controls (supports multiple viewers + late joiners)
   async function startWebRTCStream() {
     try {
-      const socket = io(socketUrl);
-      socketRef.current = socket;
-      const room = `cohortx-${user?.id || "room"}`;
-
-      socket.emit("join-stream", room);
-
       const stream = await navigator.mediaDevices.getUserMedia({
         video: true,
         audio: true,
@@ -151,28 +166,82 @@ export default function Live() {
         videoRef.current.srcObject = stream;
       }
 
-      peerRef.current = new RTCPeerConnection();
-      stream.getTracks().forEach((track) => peerRef.current.addTrack(track, stream));
+      const room = `cohortx-${user?.id || "room"}`;
+      roomIdRef.current = room;
 
-      peerRef.current.onicecandidate = (event) => {
-        if (event.candidate) {
-          socket.emit("candidate", { room, candidate: event.candidate });
-        }
-      };
+      const socket = io(socketUrl, { withCredentials: true });
+      socketRef.current = socket;
 
-      socket.on("answer", async (data) => {
-        await peerRef.current.setRemoteDescription(data.answer);
+      socket.on("connect", () => {
+        socket.emit("join-stream", { room, role: "host" });
       });
 
-      socket.on("candidate", async (data) => {
-        if (data.candidate) {
-          await peerRef.current.addIceCandidate(data.candidate);
+      socket.on("stream-viewers", ({ count }) => {
+        if (typeof count === "number") {
+          setViewerCount(count);
         }
       });
 
-      const offer = await peerRef.current.createOffer();
-      await peerRef.current.setLocalDescription(offer);
-      socket.emit("offer", { room, offer });
+      socket.on("viewer-joined", async ({ viewerId }) => {
+        if (!viewerId || !streamRef.current) return;
+
+        if (peersRef.current.has(viewerId)) {
+          peersRef.current.get(viewerId).close();
+        }
+
+        const pc = new RTCPeerConnection(ICE_SERVERS);
+        peersRef.current.set(viewerId, pc);
+
+        streamRef.current
+          .getTracks()
+          .forEach((track) => pc.addTrack(track, streamRef.current));
+
+        pc.onicecandidate = (event) => {
+          if (event.candidate) {
+            socket.emit("candidate", {
+              room,
+              targetId: viewerId,
+              candidate: event.candidate,
+            });
+          }
+        };
+
+        pc.onconnectionstatechange = () => {
+          if (
+            pc.connectionState === "failed" ||
+            pc.connectionState === "closed"
+          ) {
+            pc.close();
+            peersRef.current.delete(viewerId);
+          }
+        };
+
+        const offer = await pc.createOffer();
+        await pc.setLocalDescription(offer);
+        socket.emit("offer", { room, targetId: viewerId, offer });
+      });
+
+      socket.on("answer", async ({ answer, viewerId }) => {
+        const pc = peersRef.current.get(viewerId);
+        if (pc && answer) {
+          await pc.setRemoteDescription(new RTCSessionDescription(answer));
+        }
+      });
+
+      socket.on("candidate", async ({ candidate, fromId }) => {
+        const pc = peersRef.current.get(fromId);
+        if (pc && candidate) {
+          await pc.addIceCandidate(new RTCIceCandidate(candidate));
+        }
+      });
+
+      socket.on("viewer-left", ({ viewerId }) => {
+        const pc = peersRef.current.get(viewerId);
+        if (pc) {
+          pc.close();
+          peersRef.current.delete(viewerId);
+        }
+      });
 
       setStreamActive(true);
     } catch (err) {
@@ -182,13 +251,21 @@ export default function Live() {
   }
 
   function stopWebRTCStream() {
+    if (roomIdRef.current && socketRef.current) {
+      socketRef.current.emit("leave-stream", roomIdRef.current);
+    }
+    peersRef.current.forEach((pc) => pc.close());
+    peersRef.current.clear();
+
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
     }
     if (socketRef.current) {
       socketRef.current.disconnect();
+      socketRef.current = null;
     }
+    roomIdRef.current = null;
     setStreamActive(false);
   }
 
@@ -951,27 +1028,53 @@ export default function Live() {
                     Start Stream Broadcast
                   </button>
                 ) : (
-                  <button
-                    onClick={stopWebRTCStream}
-                    style={{
-                      flex: 1,
-                      padding: "12px",
-                      background: "var(--x-surface)",
-                      border: "1px solid var(--x-red)",
-                      color: "var(--x-red)",
-                      borderRadius: "999px",
-                      fontWeight: 700,
-                      fontSize: 15,
-                      cursor: "pointer",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      gap: 8,
-                    }}
-                  >
-                    <Square size={16} />
-                    Stop Broadcast
-                  </button>
+                  <div style={{ display: "flex", gap: 10, flex: 1 }}>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        copyInviteLink(
+                          `${window.location.origin}/watch/cohortx-${user?.id || "room"}`
+                        )
+                      }
+                      style={{
+                        padding: "12px 18px",
+                        background: "var(--x-surface)",
+                        border: "1px solid var(--x-border)",
+                        color: "var(--x-text)",
+                        borderRadius: "999px",
+                        fontWeight: 600,
+                        fontSize: 14,
+                        cursor: "pointer",
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 6,
+                      }}
+                    >
+                      {copied ? <Check size={15} color="#00aa45" /> : <Copy size={15} />}
+                      {copied ? "Watch Link Copied" : "Copy Watch Link"}
+                    </button>
+                    <button
+                      onClick={stopWebRTCStream}
+                      style={{
+                        flex: 1,
+                        padding: "12px",
+                        background: "var(--x-surface)",
+                        border: "1px solid var(--x-red)",
+                        color: "var(--x-red)",
+                        borderRadius: "999px",
+                        fontWeight: 700,
+                        fontSize: 15,
+                        cursor: "pointer",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        gap: 8,
+                      }}
+                    >
+                      <Square size={16} />
+                      Stop Broadcast
+                    </button>
+                  </div>
                 )}
               </div>
             </div>
