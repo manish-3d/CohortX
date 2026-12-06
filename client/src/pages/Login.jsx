@@ -532,28 +532,8 @@ export default function Login() {
             </button>
           </div>
 
-          {/* ── ASCII CREATION OF ADAM HANDS ────────────────── */}
+          {/* ── DOT-MATRIX CREATION OF ADAM HANDS ──────────── */}
           <AsciiAdamHands />
-        </div>
-      </section>
-
-      {/* ── HIGHLIGHTS TICKER ────────────────────────────── */}
-      <section className="cx-float-section">
-        <div className="float-cards">
-          {FLOAT_CARDS.map((c) => {
-            const Icon = c.icon;
-            return (
-              <div key={c.label} className="float-card">
-                <div className="float-card-icon">
-                  <Icon size={17} strokeWidth={2} />
-                </div>
-                <div className="float-card-text">
-                  <div className="label">{c.label}</div>
-                  <div className="sub">{c.sub}</div>
-                </div>
-              </div>
-            );
-          })}
         </div>
       </section>
 
